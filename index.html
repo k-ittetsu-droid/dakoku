@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>打刻</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #0b0d10; color: #f2f2f2;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  button { font-family: inherit; color: inherit; }
+  #app { position: relative; width: 100vw; height: 100vh; height: 100dvh; }
+
+  /* --- 全体: 横向きは左=操作 / 右=カメラ、縦向きは上=カメラ / 下=操作 --- */
+  #main { display: flex; height: 100%; }
+  #left { flex: 1 1 56%; min-width: 0; display: flex; flex-direction: column; }
+  #right {
+    flex: 0 0 44%; min-width: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 16px; gap: 12px;
+    background: #07090b;
+  }
+  #camBox {
+    position: relative; width: 100%; max-width: calc(100vh - 110px); aspect-ratio: 1 / 1;
+    border-radius: 18px; overflow: hidden; background: #000;
+  }
+  #video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #canvas { display: none; }
+  #camNote {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    padding: 20px; text-align: center; font-size: 16px; line-height: 1.6; color: #ffb3b3; background: rgba(0,0,0,.7);
+  }
+  #camNote.show { display: flex; }
+
+  /* --- 左: ヘッダ --- */
+  #topBar { display: flex; align-items: center; gap: 12px; padding: 14px 18px 8px; }
+  #topBar { align-items: flex-end; }
+  #clock { font-size: clamp(56px, 11vmin, 130px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #date { font-size: clamp(18px, 2.8vmin, 30px); opacity: .7; padding-bottom: 6px; }
+  #deviceNameLabel { margin-left: auto; font-size: 13px; opacity: .55; }
+  #pending { font-size: 14px; color: #ffd27a; display: none; padding-bottom: 8px; }
+  #pending.show { display: block; }
+
+  /* --- 記録できなかった打刻の知らせ（押すと消える） --- */
+  #alerts { position: absolute; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+  .alertItem { background: #7a1f1f; border-radius: 12px; padding: 14px 16px; font-size: 17px; line-height: 1.5; }
+  .alertItem small { display: block; opacity: .75; font-size: 13px; }
+  #gearBtn {
+    width: 38px; height: 38px; border-radius: 50%; border: none;
+    background: rgba(255,255,255,.08); color: rgba(255,255,255,.5); font-size: 17px;
+  }
+
+  #demoBar { display: none; background: #5b4a12; color: #ffe9a8; font-size: 14px; padding: 8px 18px; }
+  body.demo #demoBar { display: block; }
+  body.demo #gearBtn { display: none; }
+
+  /* --- 左: 名前一覧 --- */
+  #namesView { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 18px 18px; }
+  #navBar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; min-height: 44px; }
+  #navBack { display: none; padding: 10px 16px; border: none; border-radius: 10px; background: #2a2d32; font-size: 17px; white-space: nowrap; }
+  #navBack.show { display: block; }
+  #hint { font-size: 22px; opacity: .9; }
+  .deptBtn { padding: 30px 10px; border: none; border-radius: 16px; background: #1f2a38; font-size: 28px; font-weight: 700; text-align: center; }
+  .deptBtn:active { background: #2c3c50; }
+  .deptBtn .sub { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; opacity: .55; }
+  .deptBtn.empty { opacity: .35; }
+  #nameGrid.depts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  #nameGrid {
+    flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
+    align-content: start;
+  }
+  .nameBtn {
+    padding: 16px 8px; border: none; border-radius: 14px; background: #1b2026;
+    font-size: 21px; font-weight: 600; line-height: 1.25; text-align: center;
+  }
+  .nameBtn:active { background: #2a323b; }
+  .nameBtn .sub { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; opacity: .55; min-height: 15px; }
+  .nameBtn.in { background: #17301f; }
+  .nameBtn.in .sub { color: #7ddc97; opacity: 1; }
+  #rosterMsg { padding: 24px 4px; font-size: 17px; line-height: 1.7; opacity: .85; }
+  #rosterMsg button { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 10px; background: #3b7ddb; font-size: 16px; }
+
+  /* --- 左下: 申請ボタン（中身はこれから） --- */
+  #reqBar { display: flex; gap: 8px; }
+  .reqBtn { flex: 1; padding: 14px 4px; border: none; border-radius: 12px; background: #262a31; font-size: 15px; font-weight: 600; }
+  .reqBtn:active { background: #343a44; }
+
+  /* --- 左: 出勤/退勤の確認 --- */
+  #confirmView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 18px; gap: 14px; }
+  #confirmView.show { display: flex; }
+  #confirmName { font-size: 40px; font-weight: 700; margin-top: 10px; }
+  #confirmLast { font-size: 16px; opacity: .65; min-height: 22px; }
+  /* 残業の表示 */
+  #otPanel { background: #14181d; border-radius: 16px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .otRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .otLabel { font-size: 15px; opacity: .7; }
+  .otVal { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .otRow.main { align-items: flex-end; }
+  .otRow.main .otVal { font-size: clamp(30px, 5.2vmin, 54px); line-height: 1.1; }
+  #otBar { height: 12px; border-radius: 6px; background: #262c33; overflow: hidden; }
+  #otFill { height: 100%; width: 0; background: #3fae6a; border-radius: 6px; transition: width .3s; }
+  #otPanel.warn #otFill { background: #e0a030; }
+  #otPanel.warn #otRemain { color: #ffd27a; }
+  #otPanel.over #otFill { background: #d9453b; }
+  #otPanel.over #otRemain { color: #ff8a80; }
+  #otNote { font-size: 12px; opacity: .5; }
+  #typeBtns { flex: 1; min-height: 0; display: flex; gap: 14px; }
+  .typeBtn {
+    flex: 1; border-radius: 20px; border: 3px solid #3b7ddb; background: transparent;
+    font-size: 40px; font-weight: 700;
+  }
+  .typeBtn.suggest { background: #3b7ddb; color: #fff; flex: 1.4; }
+  .typeBtn.out.suggest { background: #d9822b; border-color: #d9822b; }
+  .typeBtn.out { border-color: #d9822b; }
+  .typeBtn:active { filter: brightness(.85); }
+  #backBtn { padding: 16px; border: none; border-radius: 12px; background: #2a2d32; font-size: 18px; }
+
+  /* --- 演出オーバーレイ --- */
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(0,0,0,.6); z-index: 10; text-align: center; padding: 24px;
+  }
+  #overlay.show { display: flex; }
+  #overlay .spinner {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 5px solid rgba(255,255,255,.25); border-top-color: #fff;
+    animation: spin 0.7s linear infinite; margin-bottom: 18px;
+  }
+  #overlay.warn .spinner { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #overlay .msg { font-size: 24px; }
+
+  #resultScreen {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    z-index: 20; text-align: center; padding: 24px;
+  }
+  #resultScreen.show { display: flex; }
+  #resultScreen.ok { background: #123b1f; }
+  #resultScreen.ng { background: #4a1414; }
+  #resultScreen .name { font-size: 11vmin; font-weight: 700; line-height: 1.1; }
+  #resultScreen .type { font-size: 6vmin; margin-top: 8px; opacity: .9; }
+  #resultScreen .msg { font-size: 5vmin; }
+  #resultScreen .time { font-size: 4.5vmin; opacity: .7; margin-top: 14px; }
+
+  /* --- 初回設定 --- */
+  .formScreen {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    background: #0b0d10; z-index: 30;
+  }
+  .formScreen.active { display: flex; }
+  .card { width: min(92vw, 420px); background: #16191d; border-radius: 18px; padding: 28px; }
+  .card h1 { font-size: 20px; margin: 0 0 18px; }
+  .card label { display: block; font-size: 13px; opacity: .7; margin: 14px 0 6px; }
+  .card input {
+    width: 100%; padding: 14px; font-size: 18px; border-radius: 10px;
+    border: 1px solid #333; background: #0f1114; color: #fff;
+  }
+  .card .row { display: flex; gap: 10px; margin-top: 22px; }
+  .card button { flex: 1; padding: 14px; font-size: 16px; border-radius: 10px; border: none; }
+  .card button.primary { background: #3b7ddb; color: #fff; }
+  .card button.secondary { background: #2a2d32; color: #ddd; }
+  .card .error { color: #ff8080; font-size: 14px; margin-top: 10px; min-height: 18px; }
+
+  @media (orientation: portrait) {
+    #main { flex-direction: column; }
+    #right { order: -1; flex: 0 0 auto; width: 100%; padding: 10px 16px 6px; }
+    #camBox { max-width: 34vh; }
+    #left { flex: 1 1 auto; }
+    #clock { font-size: clamp(48px, 10vw, 96px); }
+    #confirmName { font-size: 32px; }
+    .typeBtn { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 初回セットアップ画面 -->
+  <div class="formScreen" id="setupScreen">
+    <div class="card">
+      <h1>初回設定</h1>
+      <label>ウェブアプリURL（GASのデプロイURL）</label>
+      <input id="setupApiUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec">
+      <label>端末名（例: iPad-1）</label>
+      <input id="setupDeviceName" type="text" placeholder="iPad-1">
+      <label>端末キー（総務から共有された文字列）</label>
+      <input id="setupDeviceKey" type="text" placeholder="端末キー">
+      <div class="error" id="setupError"></div>
+      <div class="row">
+        <button class="secondary" id="setupCancelBtn" style="display:none">戻る</button>
+        <button class="primary" id="setupSaveBtn">保存して開始</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="main">
+    <!-- 左: 操作 -->
+    <section id="left">
+      <div id="demoBar">デモ表示：ダミーのデータです。実際の記録は残りません。</div>
+      <div id="topBar">
+        <div id="clock">--:--</div>
+        <div id="date"></div>
+        <div id="pending"></div>
+        <div id="deviceNameLabel"></div>
+        <button id="gearBtn" aria-label="設定">⚙</button>
+      </div>
+
+      <div id="namesView">
+        <div id="navBar">
+          <button id="navBack">← 戻る</button>
+          <div id="hint">課を選んでください</div>
+        </div>
+        <div id="nameGrid" class="depts"></div>
+      </div>
+
+      <div id="confirmView">
+        <div id="confirmName"></div>
+        <div id="confirmLast"></div>
+        <div id="otPanel">
+          <div class="otRow main">
+            <div class="otLabel" id="otRemainLabel">45時間まで あと</div>
+            <div class="otVal" id="otRemain">集計中…</div>
+          </div>
+          <div id="otBar"><div id="otFill"></div></div>
+          <div class="otRow">
+            <div class="otLabel" id="otCurLabel">今月の残業</div>
+            <div class="otVal" id="otCur">-</div>
+          </div>
+          <div class="otRow">
+            <div class="otLabel" id="otPrevLabel">先月の残業</div>
+            <div class="otVal" id="otPrev">-</div>
+          </div>
+          <div id="otNote">残業 = 1日8時間を超えた分。今日の分は退勤すると反映されます。</div>
+        </div>
+        <div id="typeBtns">
+          <button class="typeBtn in" id="btnIn">出勤</button>
+          <button class="typeBtn out" id="btnOut">退勤</button>
+        </div>
+        <div id="reqBar">
+          <button class="reqBtn" data-req="有給">有給申請</button>
+          <button class="reqBtn" data-req="遅刻">遅刻申請</button>
+          <button class="reqBtn" data-req="早退">早退申請</button>
+          <button class="reqBtn" data-req="休日出勤">休日出勤申請</button>
+          <button class="reqBtn" data-req="残業">残業申請</button>
+        </div>
+        <button id="backBtn">戻る（名前を選び直す）</button>
+      </div>
+
+    </section>
+
+    <!-- 右: カメラ（打刻ボタンを押した瞬間の写真を1枚記録する） -->
+    <section id="right">
+      <div id="camBox">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas" width="160" height="160"></canvas>
+        <div id="camNote"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="alerts"></div>
+
+  <div id="overlay">
+    <div class="spinner"></div>
+    <div class="msg" id="overlayMsg">記録中…</div>
+  </div>
+
+  <div id="resultScreen">
+    <div class="name" id="resultName"></div>
+    <div class="type" id="resultType"></div>
+    <div class="msg" id="resultMsg"></div>
+    <div class="time" id="resultTime"></div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var LS_KEY = 'dakoku_config_v1';
+  var IDLE_BACK_MS = 20000;      // 名前を選んだまま放置されたら一覧に戻す
+  var ROSTER_REFRESH_MS = 120000; // 一覧は2分ごとに更新する
+
+  // ?demo=1 を付けて開くと、サーバーに接続せずダミーのデータで動く（見せるための表示）
+  var DEMO = /[?&]demo=1(&|$)/.test(location.search) || window.DAKOKU_DEMO === true;
+  if (DEMO) document.body.classList.add('demo');
+
+  var cfg = null;
+  var employees = [];
+  var departments = [];
+  var rosterOt = null;     // 残業の期間と上限（名簿と一緒に届く）
+  var nav = { dept: null, group: null };
+  var navTimer = null;
+  var NAV_IDLE_MS = 30000; // 課・班を開いたまま放置されたら最初に戻す
+  var selected = null;
+  var busy = false;
+  var cameraOk = false;
+  var cameraStarted = false;
+  var brightnessThreshold = 40;
+  var idleTimer = null;
+
+  var video = document.getElementById('video');
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+
+  function $(id) { return document.getElementById(id); }
+
+  function loadConfig() {
+    if (DEMO) return { apiUrl: 'demo', deviceName: 'デモ', deviceKey: 'demo' };
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function saveConfig(c) { if (DEMO) return; try { localStorage.setItem(LS_KEY, JSON.stringify(c)); } catch (e) { /* 保存できない環境 */ } }
+
+  function beep() {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      var ac = new AudioCtx();
+      var osc = ac.createOscillator();
+      var gain = ac.createGain();
+      osc.frequency.value = 880;
+      osc.connect(gain); gain.connect(ac.destination);
+      gain.gain.setValueAtTime(0.2, ac.currentTime);
+      osc.start();
+      osc.stop(ac.currentTime + 0.15);
+    } catch (e) { /* 無音端末では無視 */ }
+  }
+
+  // ---------- 時計 ----------
+  function tickClock() {
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    $('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes());
+    $('date').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日（' + '日月火水木金土'.charAt(d.getDay()) + '）';
+  }
+
+  // ---------- 通信 ----------
+  // ---------- デモ用のダミーデータ ----------
+  var DEMO_ORDER = [
+    ['サンプル 一郎', '鋳造課', '溶解・造形', 480, 1500], ['サンプル 二郎', '鋳造課', '溶解・造形', 2250, 1830],
+    ['サンプル 三郎', '鋳造課', '手込め', 2900, 1200],    ['サンプル 四郎', '鋳造課', '手込め', 300, 600],
+    ['サンプル 五郎', '鋳造課', '仕上げ', 1500, 1500],    ['サンプル 六郎', '鋳造課', '出荷', 90, 0],
+    ['サンプル 花子', '品証課', '', 900, 600],            ['サンプル 美咲', '品証課', '', 0, 120],
+    ['サンプル 直樹', '加工課', '', 1800, 2100],          ['サンプル 大輔', '加工課', '', 600, 300],
+    ['サンプル 由美', '広報課', '', 240, 0],              ['サンプル 真理', '事務課', '', 1200, 900],
+    ['サンプル 健', '事務課', '', 0, 0]
+  ];
+  var DEMO_DEPTS = [
+    { name: '鋳造課', groups: ['溶解・造形', '手込め', '仕上げ', '出荷'] },
+    { name: '品証課', groups: [] }, { name: '加工課', groups: [] },
+    { name: '広報課', groups: [] }, { name: '事務課', groups: [] }
+  ];
+  var demoState = {};
+  function demoClosing(offset) {
+    var t = new Date(), y = t.getFullYear(), m = t.getMonth(), d = t.getDate();
+    var endIdx = (d <= 20 ? m : m + 1) + offset;
+    var f = function (dt) { var p = function (n) { return (n < 10 ? '0' : '') + n; }; return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()); };
+    return { from: f(new Date(y, endIdx - 1, 21)), to: f(new Date(y, endIdx, 20)) };
+  }
+  function demoHandle(payload) {
+    if (payload.action === 'roster') {
+      return {
+        ok: true,
+        employees: DEMO_ORDER.map(function (e, i) {
+          var id = 'DEMO' + (i + 1), st = demoState[id] || {};
+          return { id: id, name: e[0], dept: e[1], group: e[2], lastType: st.type || '', lastTime: st.time || '', otCur: e[3], otPrev: e[4] };
+        }),
+        departments: DEMO_DEPTS,
+        overtime: { limitMinutes: 2700, current: demoClosing(0), previous: demoClosing(-1) },
+        brightnessThreshold: 40
+      };
+    }
+    var idx = Number(String(payload.employeeId).replace('DEMO', '')) - 1;
+    var now = new Date(payload.clientTime || Date.now());
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    var time = p(now.getHours()) + ':' + p(now.getMinutes());
+    demoState[payload.employeeId] = { type: payload.type, time: time };
+    return { ok: true, name: DEMO_ORDER[idx] ? DEMO_ORDER[idx][0] : '', type: payload.type, time: time };
+  }
+  function demoPost(payload) {
+    return new Promise(function (resolve) { setTimeout(function () { resolve(demoHandle(payload)); }, 250); });
+  }
+
+  function post(payload) {
+    if (DEMO) return demoPost(payload);
+    return fetch(cfg.apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); });
+  }
+
+  // ---------- 設定画面 ----------
+  function showSetup(show) { $('setupScreen').classList.toggle('active', !!show); }
+
+  function initSetupScreen() {
+    var saved = loadConfig();
+    if (saved) {
+      $('setupApiUrl').value = saved.apiUrl || '';
+      $('setupDeviceName').value = saved.deviceName || '';
+      $('setupDeviceKey').value = saved.deviceKey || '';
+    }
+    $('setupSaveBtn').onclick = function () {
+      var apiUrl = $('setupApiUrl').value.trim();
+      var deviceName = $('setupDeviceName').value.trim();
+      var deviceKey = $('setupDeviceKey').value.trim();
+      if (!apiUrl || !deviceName || !deviceKey) {
+        $('setupError').textContent = 'すべて入力してください';
+        return;
+      }
+      $('setupError').textContent = '';
+      cfg = { apiUrl: apiUrl, deviceName: deviceName, deviceKey: deviceKey };
+      saveConfig(cfg);
+      showSetup(false);
+      start();
+    };
+    $('setupCancelBtn').onclick = function () { showSetup(false); };
+    $('gearBtn').onclick = function () {
+      $('setupCancelBtn').style.display = cfg ? '' : 'none';
+      showSetup(true);
+    };
+  }
+
+  // ---------- 名簿と名前ボタン ----------
+  function loadRoster() {
+    if (!cfg) return Promise.resolve();
+    return post({ action: 'roster', deviceKey: cfg.deviceKey, deviceName: cfg.deviceName })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.message) || '名簿を取得できません');
+        employees = j.employees || [];
+        departments = j.departments || [];
+        rosterOt = j.overtime || null;
+        if (j.brightnessThreshold) brightnessThreshold = j.brightnessThreshold;
+        renderNames();
+      })
+      .catch(function (err) {
+        // 一覧がすでに出ている場合は、そのまま使い続ける
+        if (employees.length === 0) showRosterError(err && err.message ? err.message : '名簿を取得できません');
+      });
+  }
+
+  function showRosterError(message) {
+    var grid = $('nameGrid');
+    grid.innerHTML = '';
+    var box = document.createElement('div');
+    box.id = 'rosterMsg';
+    box.style.gridColumn = '1 / -1';
+    box.textContent = message;
+    var br = document.createElement('div');
+    var btn = document.createElement('button');
+    btn.textContent = 'もう一度読み込む';
+    btn.onclick = function () { loadRoster(); };
+    br.appendChild(btn);
+    box.appendChild(br);
+    grid.appendChild(box);
+  }
+
+  // ---------- 課 → 班 → 名前 の順に絞り込む ----------
+  function deptEmployees(deptName, groupName) {
+    return employees.filter(function (e) {
+      return e.dept === deptName && (groupName === null || e.group === groupName);
+    });
+  }
+  function currentDept() {
+    for (var i = 0; i < departments.length; i++) if (departments[i].name === nav.dept) return departments[i];
+    return null;
+  }
+
+  function resetNav() {
+    clearTimeout(navTimer);
+    nav = { dept: null, group: null };
+    renderNames();
+  }
+  function armNavTimer() {
+    clearTimeout(navTimer);
+    if (nav.dept) navTimer = setTimeout(function () { if (!selected && !busy) resetNav(); }, NAV_IDLE_MS);
+  }
+
+  function renderNames() {
+    var grid = $('nameGrid');
+    grid.innerHTML = '';
+    var dept = currentDept();
+    if (nav.dept && !dept) nav = { dept: null, group: null }; // 名簿の更新で課が無くなった
+
+    $('navBack').classList.toggle('show', !!nav.dept);
+
+    // 1段目: 課
+    if (!nav.dept) {
+      $('hint').textContent = '課を選んでください';
+      grid.className = 'depts';
+      if (employees.length === 0 && departments.length === 0) {
+        addMessage(grid, '社員が登録されていません。総務に連絡してください。');
+        return;
+      }
+      departments.forEach(function (d) {
+        var n = deptEmployees(d.name, null).length;
+        if (n === 0 && d.name === '未設定') return;
+        var b = document.createElement('button');
+        b.className = 'deptBtn' + (n === 0 ? ' empty' : '');
+        b.appendChild(document.createTextNode(d.name));
+        var sub = document.createElement('span');
+        sub.className = 'sub';
+        sub.textContent = n + '人';
+        b.appendChild(sub);
+        b.onclick = function () {
+          nav = { dept: d.name, group: null };
+          renderNames();
+        };
+        grid.appendChild(b);
+      });
+      return;
+    }
+
+    // 2段目: 班（班のある課だけ）
+    if (dept.groups.length > 0 && nav.group === null) {
+      $('hint').textContent = nav.dept + '：班を選んでください';
+      grid.className = 'depts';
+      dept.groups.forEach(function (g) {
+        var n = deptEmployees(nav.dept, g).length;
+        var b = document.createElement('button');
+        b.className = 'deptBtn' + (n === 0 ? ' empty' : '');
+        b.appendChild(document.createTextNode(g));
+        var sub = document.createElement('span');
+        sub.className = 'sub';
+        sub.textContent = n + '人';
+        b.appendChild(sub);
+        b.onclick = function () {
+          nav = { dept: nav.dept, group: g };
+          renderNames();
+        };
+        grid.appendChild(b);
+      });
+      armNavTimer();
+      return;
+    }
+
+    // 3段目: 名前
+    $('hint').textContent = nav.dept + (nav.group ? ' ／ ' + nav.group : '') + '：自分の名前を押してください';
+    grid.className = '';
+    var list = deptEmployees(nav.dept, dept.groups.length > 0 ? nav.group : null);
+    if (list.length === 0) {
+      addMessage(grid, 'ここには社員がいません。戻って選び直してください。');
+      armNavTimer();
+      return;
+    }
+    list.forEach(function (emp) {
+      var b = document.createElement('button');
+      b.className = 'nameBtn' + (emp.lastType === '出勤' ? ' in' : '');
+      b.appendChild(document.createTextNode(emp.name));
+      var sub = document.createElement('span');
+      sub.className = 'sub';
+      sub.textContent = emp.lastType ? (emp.lastType === '出勤' ? '出勤中 ' : '退勤済 ') + emp.lastTime : '';
+      b.appendChild(sub);
+      b.onclick = function () { selectEmployee(emp); };
+      grid.appendChild(b);
+    });
+    armNavTimer();
+  }
+
+  function addMessage(grid, text) {
+    var empty = document.createElement('div');
+    empty.id = 'rosterMsg';
+    empty.style.gridColumn = '1 / -1';
+    empty.textContent = text;
+    grid.appendChild(empty);
+  }
+
+  $('navBack').onclick = function () {
+    if (nav.group !== null) nav.group = null; else nav.dept = null;
+    renderNames();
+  };
+
+  // ---------- 出勤 / 退勤の選択 ----------
+  function nextType(emp) { return emp.lastType === '出勤' ? '退勤' : '出勤'; }
+
+  function selectEmployee(emp) {
+    if (busy) return;
+    selected = emp;
+    $('confirmName').textContent = emp.name + ' さん';
+    $('confirmLast').textContent = emp.lastType ? '今日の最後の打刻: ' + emp.lastType + ' ' + emp.lastTime : '今日はまだ打刻していません';
+    var suggest = nextType(emp);
+    $('btnIn').classList.toggle('suggest', suggest === '出勤');
+    $('btnOut').classList.toggle('suggest', suggest === '退勤');
+    $('namesView').style.display = 'none';
+    $('confirmView').classList.add('show');
+    resetIdle();
+    showOvertime(emp);
+  }
+
+  // ---------- 残業時間（名簿と一緒に届いた値を出す。押してすぐ表示できる） ----------
+  function fmtMinutes(min) {
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + '時間' + (m < 10 ? '0' : '') + m + '分';
+  }
+  function fmtRange(p) {
+    var f = p.from.split('-'), t = p.to.split('-');
+    return Number(f[1]) + '/' + Number(f[2]) + '〜' + Number(t[1]) + '/' + Number(t[2]);
+  }
+  function showOvertime(emp) {
+    if (!rosterOt) {
+      $('otPanel').className = '';
+      $('otFill').style.width = '0';
+      $('otRemain').textContent = '取得できません';
+      return;
+    }
+    var limit = rosterOt.limitMinutes, cur = emp.otCur || 0, limitH = Math.round(limit / 60);
+    $('otCurLabel').textContent = '今月（' + fmtRange(rosterOt.current) + '）の残業';
+    $('otCur').textContent = fmtMinutes(cur);
+    $('otPrevLabel').textContent = '先月（' + fmtRange(rosterOt.previous) + '）の残業';
+    $('otPrev').textContent = fmtMinutes(emp.otPrev || 0);
+    var ratio = limit > 0 ? cur / limit : 0;
+    $('otFill').style.width = Math.min(100, Math.round(ratio * 100)) + '%';
+    if (cur >= limit) {
+      $('otPanel').className = 'over';
+      $('otRemainLabel').textContent = limitH + '時間を';
+      $('otRemain').textContent = fmtMinutes(cur - limit) + ' 超過';
+    } else {
+      $('otPanel').className = ratio >= 0.8 ? 'warn' : '';
+      $('otRemainLabel').textContent = limitH + '時間まで あと';
+      $('otRemain').textContent = fmtMinutes(limit - cur);
+    }
+  }
+
+  function backToNames() {
+    selected = null;
+    clearTimeout(idleTimer);
+    $('confirmView').classList.remove('show');
+    $('namesView').style.display = '';
+  }
+
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () { if (!busy) backToNames(); }, IDLE_BACK_MS);
+  }
+
+  // ---------- カメラ ----------
+  function startCamera() {
+    if (cameraStarted) return;
+    cameraStarted = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraProblem('この画面ではカメラを使えません。写真なしで記録されます。総務に連絡してください。');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    }).then(function (stream) {
+      video.srcObject = stream;
+      cameraOk = true;
+      $('camNote').classList.remove('show');
+    }).catch(function () {
+      cameraProblem('カメラを使えません。ブラウザのカメラ許可を確認してください。このままだと写真なしで記録されます。');
+    });
+  }
+
+  function cameraProblem(msg) {
+    cameraOk = false;
+    if (DEMO) msg = 'ここにカメラの映像が出ます。（デモではカメラを使わない場合があります）';
+    $('camNote').textContent = msg;
+    $('camNote').classList.add('show');
+  }
+
+  // 映像の中央を正方形に切り出し、160pxに縮小して明るさを測る（画面に見えている範囲と同じ）
+  function grabFrame() {
+    if (!cameraOk || !video.videoWidth) return null;
+    var size = 128;
+    canvas.width = size; canvas.height = size;
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var side = Math.min(vw, vh);
+    ctx.drawImage(video, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, size, size);
+    var data = ctx.getImageData(0, 0, size, size).data;
+    var total = 0;
+    for (var i = 0; i < data.length; i += 4) total += (data[i] + data[i + 1] + data[i + 2]) / 3;
+    return { brightness: total / (data.length / 4), jpeg: canvas.toDataURL('image/jpeg', 0.45) };
+  }
+
+  // ---------- 打刻 ----------
+  // 押した瞬間に完了画面を出し、サーバーへの送信は裏で行う（待たせない）。
+  // 送信できなかった打刻は端末に保存して、つながるまで再送する。
+  var QUEUE_KEY = 'dakoku_queue_v1';
+  var queue = [];
+  var sending = false;
+  var retryMs = 5000;
+  var resultTimer = null;
+
+  function loadQueue() {
+    if (DEMO) { queue = []; return; }
+    try { queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || []; } catch (e) { queue = []; }
+  }
+  function saveQueue() {
+    if (!DEMO) { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch (e) { /* 保存できない環境 */ } }
+    var el = $('pending');
+    el.textContent = '送信中 ' + queue.length + '件';
+    el.classList.toggle('show', queue.length > 0);
+  }
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+  function hhmm(d) {
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function punch(type) {
+    if (busy || !selected || !cfg) return;
+    var emp = selected;
+    var frame = grabFrame();
+
+    // カメラが塞がれている・暗すぎるときは通さない（レンズを隠して写真を無効化できないようにする）
+    if (frame && frame.brightness < brightnessThreshold) {
+      busy = true;
+      clearTimeout(idleTimer);
+      showOverlay('暗すぎます。カメラを確認してください', true);
+      setTimeout(function () { hideOverlay(); busy = false; resetIdle(); }, 1600);
+      return;
+    }
+
+    var now = new Date();
+    queue.push({
+      name: emp.name, type: type, time: hhmm(now),
+      payload: {
+        action: 'punch',
+        requestId: newId(),
+        clientTime: now.toISOString(),
+        employeeId: emp.id,
+        authMethod: 'name',
+        type: type,
+        deviceName: cfg.deviceName,
+        deviceKey: cfg.deviceKey,
+        photoBase64: frame ? frame.jpeg : '',
+        brightness: frame ? Math.round(frame.brightness) : undefined
+      }
+    });
+    saveQueue();
+
+    emp.lastType = type;
+    emp.lastTime = hhmm(now);
+    renderNames();
+    showResult({ ok: true, name: emp.name, type: type, time: hhmm(now) });
+    flush();
+  }
+
+  function flush() {
+    if (sending || queue.length === 0 || !cfg) return;
+    sending = true;
+    var item = queue[0];
+    post(item.payload).then(function (j) {
+      sending = false;
+      queue.shift();
+      saveQueue();
+      retryMs = 5000;
+      if (!j || !j.ok) addAlert(item, (j && j.message) || '打刻できませんでした');
+      if (queue.length === 0) setTimeout(function () { if (queue.length === 0 && !busy) loadRoster(); }, 3000);
+      flush();
+    }).catch(function () {
+      // 通信できなかった。端末に残したまま、間をあけて再送する
+      sending = false;
+      setTimeout(flush, retryMs);
+      retryMs = Math.min(retryMs * 2, 30000);
+    });
+  }
+
+  function addAlert(item, message) {
+    var box = document.createElement('div');
+    box.className = 'alertItem';
+    box.textContent = item.name + ' さんの' + item.type + '（' + item.time + '）は記録されませんでした。総務に連絡してください。';
+    var small = document.createElement('small');
+    small.textContent = message + '　（押すと消えます）';
+    box.appendChild(small);
+    box.onclick = function () { box.remove(); };
+    $('alerts').appendChild(box);
+  }
+
+  function showOverlay(msg, warn) {
+    $('overlayMsg').textContent = msg;
+    $('overlay').classList.toggle('warn', !!warn);
+    $('overlay').classList.add('show');
+  }
+  function hideOverlay() { $('overlay').classList.remove('show'); }
+
+  function showResult(j) {
+    var el = $('resultScreen');
+    el.className = 'show ' + (j.ok ? 'ok' : 'ng');
+    $('resultName').textContent = j.ok ? j.name : '';
+    $('resultType').textContent = j.ok ? j.type : 'エラー';
+    $('resultMsg').textContent = j.ok ? '' : (j.message || '打刻できませんでした');
+    $('resultTime').textContent = j.ok ? j.time : '';
+    if (j.ok) beep();
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(hideResult, 1100);
+  }
+  // 画面のどこかを押せば、すぐ次の人に切り替わる
+  function hideResult() {
+    clearTimeout(resultTimer);
+    $('resultScreen').className = '';
+    backToNames();
+    resetNav();
+  }
+  $('resultScreen').onclick = hideResult;
+
+  // ---------- 起動 ----------
+  function start() {
+    $('deviceNameLabel').textContent = cfg.deviceName;
+    backToNames();
+    nav = { dept: null, group: null };
+    startCamera();
+    employees = [];
+    $('nameGrid').innerHTML = '';
+    loadRoster();
+  }
+
+  document.querySelectorAll('.reqBtn').forEach(function (b) {
+    b.onclick = function () {
+      showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
+      setTimeout(hideOverlay, 1400);
+    };
+  });
+  $('overlay').onclick = hideOverlay;
+
+  $('btnIn').onclick = function () { punch('出勤'); };
+  $('btnOut').onclick = function () { punch('退勤'); };
+  $('backBtn').onclick = backToNames;
+
+  tickClock();
+  setInterval(tickClock, 15000);
+  setInterval(function () {
+    if (cfg && !busy && !selected && queue.length === 0) loadRoster();
+  }, ROSTER_REFRESH_MS);
+
+  cfg = loadConfig();
+  loadQueue();
+  saveQueue();
+  initSetupScreen();
+  if (cfg) { start(); flush(); } else { showSetup(true); }
+})();
+</script>
+</body>
+</html>
