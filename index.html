@@ -54,6 +54,11 @@
     background: rgba(255,255,255,.08); color: rgba(255,255,255,.5); font-size: 17px;
   }
 
+  /* 目立たない「管理」リンク（パスワードを入れた人にだけ管理用のリンクを出す） */
+  #adminLink { background: none; border: none; color: rgba(255,255,255,.22); font-size: 12px; padding: 6px 10px; }
+  #adminLinks { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  #adminLinks a { display: block; padding: 14px; border-radius: 10px; background: #22262b; color: #9cc3ff; text-decoration: none; font-size: 17px; text-align: center; }
+
   #demoBar { display: none; background: #5b4a12; color: #ffe9a8; font-size: 14px; padding: 8px 18px; }
   body.demo #demoBar { display: block; }
   body.demo #gearBtn { display: none; }
@@ -201,6 +206,26 @@
     </div>
   </div>
 
+  <!-- 管理用（パスワード） -->
+  <div class="formScreen" id="adminScreen">
+    <div class="card">
+      <h1>管理用</h1>
+      <div id="adminForm">
+        <label>パスワード</label>
+        <input id="adminPassword" type="password" autocomplete="off">
+        <div class="error" id="adminError"></div>
+        <div class="row">
+          <button class="secondary" id="adminCloseBtn">閉じる</button>
+          <button class="primary" id="adminOpenBtn">開く</button>
+        </div>
+      </div>
+      <div id="adminLinks"></div>
+      <div class="row" id="adminDoneRow" style="display:none">
+        <button class="secondary" id="adminDoneBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <div id="main">
     <!-- 左: 操作 -->
     <section id="left">
@@ -263,6 +288,7 @@
         <canvas id="canvas" width="160" height="160"></canvas>
         <div id="camNote"></div>
       </div>
+      <button id="adminLink">管理</button>
     </section>
   </div>
 
@@ -828,6 +854,60 @@
     };
   });
   $('overlay').onclick = hideOverlay;
+
+  // ---------- 管理用リンク ----------
+  var adminTimer = null;
+  function closeAdmin() {
+    clearTimeout(adminTimer);
+    $('adminScreen').classList.remove('active');
+    $('adminPassword').value = '';
+    $('adminError').textContent = '';
+    $('adminLinks').innerHTML = '';
+  }
+  function openAdmin() {
+    closeAdmin();
+    $('adminForm').style.display = '';
+    $('adminDoneRow').style.display = 'none';
+    $('adminScreen').classList.add('active');
+    $('adminPassword').focus();
+    adminTimer = setTimeout(closeAdmin, 60000); // 開いたまま放置されたら閉じる
+  }
+  $('adminLink').onclick = function () {
+    if (DEMO) {
+      showOverlay('デモでは管理用のリンクは使えません', true);
+      setTimeout(hideOverlay, 1400);
+      return;
+    }
+    if (cfg) openAdmin();
+  };
+  $('adminCloseBtn').onclick = closeAdmin;
+  $('adminDoneBtn').onclick = closeAdmin;
+  $('adminPassword').onkeydown = function (e) { if (e.key === 'Enter') $('adminOpenBtn').click(); };
+  $('adminOpenBtn').onclick = function () {
+    var pw = $('adminPassword').value;
+    if (!pw) { $('adminError').textContent = 'パスワードを入れてください'; return; }
+    $('adminError').textContent = '確認中…';
+    post({ action: 'adminLinks', deviceKey: cfg.deviceKey, deviceName: cfg.deviceName, password: pw })
+      .then(function (j) {
+        $('adminPassword').value = '';
+        if (!j || !j.ok) { $('adminError').textContent = (j && j.message) || '確認できませんでした'; return; }
+        $('adminError').textContent = '';
+        $('adminForm').style.display = 'none';
+        $('adminDoneRow').style.display = '';
+        var box = $('adminLinks');
+        box.innerHTML = '';
+        (j.links || []).forEach(function (l) {
+          var a = document.createElement('a');
+          a.href = l.url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = l.label + ' を開く';
+          a.onclick = function () { setTimeout(closeAdmin, 500); };
+          box.appendChild(a);
+        });
+      })
+      .catch(function () { $('adminError').textContent = '通信エラーです。もう一度お試しください'; });
+  };
 
   $('btnIn').onclick = function () { punch('出勤'); };
   $('btnOut').onclick = function () { punch('退勤'); };
