@@ -123,6 +123,44 @@
   .typeBtn.out.suggest { background: #d9822b; border-color: #d9822b; }
   .typeBtn.out { border-color: #d9822b; }
   .typeBtn:active { filter: brightness(.85); }
+  /* --- 申請（仮。今はデモでだけ動く） --- */
+  #reqInfo { display: none; gap: 10px; }
+  body.demo #reqInfo { display: flex; }
+  #myReqBtn, #approveBtn { flex: 1; padding: 12px; border: none; border-radius: 12px; font-size: 15px; background: #1d2530; }
+  #approveBtn { display: none; background: #6b5413; color: #ffe9a8; font-weight: 700; }
+  #approveBtn.show { display: block; }
+  #reqView, #listView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 18px; gap: 12px; }
+  #reqView.show, #listView.show { display: flex; }
+  #reqView h2, #listView h2 { font-size: 30px; margin: 8px 0 0; }
+  #reqWho { font-size: 16px; opacity: .7; }
+  #reqFields, #listItems { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .rqField label { display: block; font-size: 14px; opacity: .7; margin-bottom: 6px; }
+  .rqField input, .rqField select {
+    width: 100%; padding: 14px; font-size: 20px; border-radius: 10px;
+    border: 1px solid #333; background: #0f1114; color: #fff; font-family: inherit;
+  }
+  .rqRow { display: flex; gap: 12px; }
+  .rqRow .rqField { flex: 1; }
+  #reqRoute, .route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+  .step { padding: 6px 10px; border-radius: 8px; background: #22262b; }
+  .step.done { background: #17301f; color: #7ddc97; }
+  .step.now { background: #5b4a12; color: #ffe9a8; font-weight: 700; }
+  .step.back { background: #4a1414; color: #ff9c9c; }
+  .arrow { opacity: .4; }
+  .reqActions { display: flex; gap: 12px; }
+  .reqActions button, #listBack { flex: 1; padding: 16px; border: none; border-radius: 12px; font-size: 18px; background: #2a2d32; }
+  #listBack { flex: 0 0 auto; }
+  .reqActions button.primary { background: #3b7ddb; font-weight: 700; }
+  .reqItem { background: #14181d; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .reqItem .ttl { font-size: 19px; font-weight: 700; }
+  .reqItem .sub { font-size: 14px; opacity: .7; }
+  .reqItem .acts { display: flex; gap: 10px; }
+  .reqItem .acts button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 16px; font-weight: 700; }
+  .reqItem .ok { background: #2f7a4a; }
+  .reqItem .ng { background: #7a2f2f; }
+  .reqItem input { padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid #333; background: #0f1114; color: #fff; }
+  .demoNote { font-size: 13px; opacity: .55; }
+
   #backBtn { padding: 16px; border: none; border-radius: 12px; background: #2a2d32; font-size: 18px; }
 
   /* --- 演出オーバーレイ --- */
@@ -276,7 +314,35 @@
           <button class="reqBtn" data-req="休日出勤">休日出勤申請</button>
           <button class="reqBtn" data-req="残業">残業申請</button>
         </div>
+        <div id="reqInfo">
+          <button id="myReqBtn">自分の申請</button>
+          <button id="approveBtn">承認待ち</button>
+        </div>
         <button id="backBtn">戻る（名前を選び直す）</button>
+      </div>
+
+      <!-- 申請の入力（仮） -->
+      <div id="reqView">
+        <h2 id="reqTitle"></h2>
+        <div id="reqWho"></div>
+        <div id="reqFields"></div>
+        <div>
+          <div class="demoNote" style="margin-bottom:6px">承認の順番</div>
+          <div id="reqRoute"></div>
+        </div>
+        <div class="error" id="reqError" style="color:#ff8080;min-height:18px"></div>
+        <div class="reqActions">
+          <button id="reqCancel">戻る</button>
+          <button class="primary" id="reqSubmit">申請する</button>
+        </div>
+      </div>
+
+      <!-- 自分の申請 / 承認待ちの一覧（仮） -->
+      <div id="listView">
+        <h2 id="listTitle"></h2>
+        <div class="demoNote" id="listNote"></div>
+        <div id="listItems"></div>
+        <button id="listBack">戻る</button>
       </div>
 
     </section>
@@ -380,8 +446,15 @@
     ['サンプル 花子', '品証課', '', 900, 600],            ['サンプル 美咲', '品証課', '', 0, 120],
     ['サンプル 直樹', '加工課', '', 1800, 2100],          ['サンプル 大輔', '加工課', '', 600, 300],
     ['サンプル 由美', '広報課', '', 240, 0],              ['サンプル 真理', '事務課', '', 1200, 900],
-    ['サンプル 健', '事務課', '', 0, 0]
+    ['サンプル 健', '事務課', '', 0, 0],
+    ['サンプル 鋳造課長', '鋳造課', '溶解・造形', 1100, 1300], ['サンプル 専務', '事務課', '', 0, 0]
   ];
+  // デモでの役割（本番では社員マスタに「役割」列を足して決める想定）
+  var DEMO_ROLES = {
+    'サンプル 一郎': '班長', 'サンプル 三郎': '班長', 'サンプル 五郎': '班長', 'サンプル 六郎': '班長',
+    'サンプル 鋳造課長': '課長', 'サンプル 花子': '課長', 'サンプル 直樹': '課長', 'サンプル 真理': '課長',
+    'サンプル 専務': '専務'
+  };
   var DEMO_DEPTS = [
     { name: '鋳造課', groups: ['溶解・造形', '手込め', '仕上げ', '出荷'] },
     { name: '品証課', groups: [] }, { name: '加工課', groups: [] },
@@ -622,6 +695,7 @@
     $('confirmView').classList.add('show');
     resetIdle();
     showOvertime(emp);
+    updateReqInfo(emp);
   }
 
   // ---------- 残業時間（名簿と一緒に届いた値を出す。押してすぐ表示できる） ----------
@@ -662,8 +736,18 @@
     selected = null;
     clearTimeout(idleTimer);
     $('confirmView').classList.remove('show');
+    $('reqView').classList.remove('show');
+    $('listView').classList.remove('show');
     $('namesView').style.display = '';
   }
+  // 本人の画面の中で、出勤退勤・申請の入力・一覧を切り替える
+  function showPersonView(id) {
+    ['confirmView', 'reqView', 'listView'].forEach(function (v) { $(v).classList.toggle('show', v === id); });
+    resetIdle();
+  }
+  // 入力中は放置扱いにしない
+  $('left').addEventListener('input', function () { if (selected) resetIdle(); });
+  $('left').addEventListener('click', function () { if (selected) resetIdle(); });
 
   function resetIdle() {
     clearTimeout(idleTimer);
@@ -849,10 +933,274 @@
 
   document.querySelectorAll('.reqBtn').forEach(function (b) {
     b.onclick = function () {
-      showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
-      setTimeout(hideOverlay, 1400);
+      if (!DEMO) {
+        // 本番ではまだ使えない。流れはデモ（?demo=1）で試せる
+        showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
+        setTimeout(hideOverlay, 1400);
+        return;
+      }
+      openReqForm(b.dataset.req);
     };
   });
+
+  // ---------- 申請（仮。デモでだけ動く。本番の保存先・承認者の決め方はこれから） ----------
+  var REQ_FORMS = {
+    '有給': [
+      { k: 'from', label: '日付', type: 'date' },
+      { k: 'to', label: '最終日（続けて休むときだけ）', type: 'date', optional: true },
+      { k: 'kind', label: '区分', type: 'select', options: ['全日', '午前半休', '午後半休'] },
+      { k: 'reason', label: '理由（任意）', type: 'text', optional: true }
+    ],
+    '遅刻': [
+      { k: 'from', label: '日付', type: 'date' },
+      { k: 'time', label: '出社予定の時刻', type: 'time', def: '10:00' },
+      { k: 'reason', label: '理由', type: 'text' }
+    ],
+    '早退': [
+      { k: 'from', label: '日付', type: 'date' },
+      { k: 'time', label: '退社予定の時刻', type: 'time', def: '15:00' },
+      { k: 'reason', label: '理由', type: 'text' }
+    ],
+    '休日出勤': [
+      { k: 'from', label: '日付', type: 'date' },
+      { k: 'start', label: '開始', type: 'time', def: '08:00', row: true },
+      { k: 'end', label: '終了', type: 'time', def: '12:00', row: true },
+      { k: 'reason', label: '作業の内容', type: 'text' }
+    ],
+    '残業': [
+      { k: 'from', label: '日付', type: 'date' },
+      { k: 'time', label: '終わる予定の時刻', type: 'time', def: '19:00' },
+      { k: 'reason', label: '作業の内容', type: 'text' }
+    ]
+  };
+  var demoReqs = [];
+  var demoSeeded = false;
+  var reqType = null;
+  var listMode = null;
+
+  function roleOf(emp) { return DEMO ? (DEMO_ROLES[emp.name] || '') : ''; }
+  function todayStr() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  function mdStr(ds) { if (!ds) return ''; var a = ds.split('-'); return Number(a[1]) + '/' + Number(a[2]); }
+
+  // 承認の順番: 班長 → 課長（課長がいなければ専務）→ 総務。班長・課長本人の申請は、その段を飛ばす
+  function routeFor(emp) {
+    var role = roleOf(emp), steps = [];
+    if (!role && emp.group) {
+      var leader = employees.filter(function (e) { return e.dept === emp.dept && e.group === emp.group && roleOf(e) === '班長' && e.id !== emp.id; })[0];
+      if (leader) steps.push({ role: '班長', id: leader.id, name: leader.name });
+    }
+    if (role !== '課長' && role !== '専務') {
+      var chief = employees.filter(function (e) { return e.dept === emp.dept && roleOf(e) === '課長' && e.id !== emp.id; })[0];
+      if (chief) steps.push({ role: '課長', id: chief.id, name: chief.name });
+      else role = '課長'; // 課長がいない課は専務へ
+    }
+    if (role === '課長') {
+      var sen = employees.filter(function (e) { return roleOf(e) === '専務'; })[0];
+      if (sen && sen.id !== emp.id) steps.push({ role: '専務', id: sen.id, name: sen.name });
+    }
+    steps.push({ role: '総務', id: '', name: '管理画面' });
+    steps.forEach(function (st) { st.status = 'wait'; });
+    return steps;
+  }
+
+  function summaryOf(r) {
+    var v = r.values;
+    if (r.type === '有給') return mdStr(v.from) + (v.to && v.to !== v.from ? '〜' + mdStr(v.to) : '') + ' ' + v.kind;
+    if (r.type === '遅刻') return mdStr(v.from) + ' ' + v.time + ' に出社';
+    if (r.type === '早退') return mdStr(v.from) + ' ' + v.time + ' に退社';
+    if (r.type === '休日出勤') return mdStr(v.from) + ' ' + v.start + '〜' + v.end;
+    return mdStr(v.from) + ' ' + v.time + ' まで';
+  }
+  function stateText(r) {
+    if (r.status === '差し戻し') return '差し戻し（' + (r.backReason || '理由なし') + '）';
+    if (r.status === '承認') return '承認済み';
+    var st = r.steps[r.cur];
+    return st.role === '総務' ? '総務の確認待ち' : st.role + '（' + st.name + '）の確認待ち';
+  }
+  function renderRoute(box, steps, cur, status) {
+    box.innerHTML = '';
+    steps.forEach(function (st, i) {
+      if (i > 0) { var ar = document.createElement('span'); ar.className = 'arrow'; ar.textContent = '→'; box.appendChild(ar); }
+      var c = document.createElement('span');
+      var cls = st.status === 'done' ? 'done' : st.status === 'back' ? 'back' : (i === cur && status === '確認待ち' ? 'now' : '');
+      c.className = 'step ' + cls;
+      c.textContent = (st.status === 'done' ? '✓ ' : '') + st.role + (st.role === '総務' ? '' : ' ' + st.name);
+      box.appendChild(c);
+    });
+  }
+
+  function seedDemoReqs() {
+    if (demoSeeded || !DEMO || employees.length === 0) return;
+    demoSeeded = true;
+    var by = function (n) { return employees.filter(function (e) { return e.name === n; })[0]; };
+    var add = function (name, type, values, doneSteps) {
+      var emp = by(name); if (!emp) return;
+      var r = { id: 'R' + (demoReqs.length + 1), empId: emp.id, name: emp.name, type: type, values: values, steps: routeFor(emp), cur: 0, status: '確認待ち' };
+      for (var i = 0; i < doneSteps; i++) { r.steps[i].status = 'done'; r.cur++; }
+      demoReqs.push(r);
+    };
+    var d = new Date(); d.setDate(d.getDate() + 7);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    var next = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    add('サンプル 二郎', '有給', { from: next, to: '', kind: '全日', reason: '通院' }, 0);
+    add('サンプル 四郎', '残業', { from: todayStr(), time: '19:30', reason: '型の手直し' }, 1);
+  }
+
+  function updateReqInfo(emp) {
+    if (!DEMO) return;
+    seedDemoReqs();
+    var mine = demoReqs.filter(function (r) { return r.empId === emp.id; });
+    var waiting = mine.filter(function (r) { return r.status === '確認待ち'; }).length;
+    $('myReqBtn').textContent = mine.length ? '自分の申請 ' + mine.length + '件' + (waiting ? '（確認中 ' + waiting + '）' : '') : '自分の申請 なし';
+    var todo = pendingFor(emp);
+    $('approveBtn').textContent = '承認待ち ' + todo.length + '件';
+    $('approveBtn').classList.toggle('show', todo.length > 0);
+  }
+  function pendingFor(emp) {
+    return demoReqs.filter(function (r) { return r.status === '確認待ち' && r.steps[r.cur].id === emp.id; });
+  }
+
+  function openReqForm(type) {
+    if (!selected) return;
+    reqType = type;
+    $('reqTitle').textContent = type + 'の申請';
+    $('reqWho').textContent = selected.name + ' さん';
+    $('reqError').textContent = '';
+    var box = $('reqFields');
+    box.innerHTML = '';
+    var row = null;
+    REQ_FORMS[type].forEach(function (f) {
+      var wrap = document.createElement('div');
+      wrap.className = 'rqField';
+      var lb = document.createElement('label');
+      lb.textContent = f.label;
+      wrap.appendChild(lb);
+      var input;
+      if (f.type === 'select') {
+        input = document.createElement('select');
+        f.options.forEach(function (o) { var op = document.createElement('option'); op.textContent = o; input.appendChild(op); });
+      } else {
+        input = document.createElement('input');
+        input.type = f.type;
+        if (f.type === 'date' && f.k === 'from') input.value = todayStr();
+        if (f.def) input.value = f.def;
+      }
+      input.id = 'rq_' + f.k;
+      wrap.appendChild(input);
+      if (f.row) {
+        if (!row) { row = document.createElement('div'); row.className = 'rqRow'; box.appendChild(row); }
+        row.appendChild(wrap);
+      } else {
+        row = null;
+        box.appendChild(wrap);
+      }
+    });
+    renderRoute($('reqRoute'), routeFor(selected), 0, '確認待ち');
+    showPersonView('reqView');
+  }
+
+  $('reqCancel').onclick = function () { showPersonView('confirmView'); };
+  $('reqSubmit').onclick = function () {
+    if (!selected || !reqType) return;
+    var values = {}, missing = [];
+    REQ_FORMS[reqType].forEach(function (f) {
+      var v = ($('rq_' + f.k).value || '').trim();
+      values[f.k] = v;
+      if (!v && !f.optional) missing.push(f.label);
+    });
+    if (missing.length) { $('reqError').textContent = missing.join('、') + ' を入れてください'; return; }
+    var r = { id: 'R' + (demoReqs.length + 1), empId: selected.id, name: selected.name, type: reqType, values: values, steps: routeFor(selected), cur: 0, status: '確認待ち' };
+    demoReqs.push(r);
+    var first = r.steps[0];
+    showOverlay('申請しました。次は ' + (first.role === '総務' ? '総務' : first.name + ' さん（' + first.role + '）') + ' が確認します', true);
+    setTimeout(hideOverlay, 2200);
+    updateReqInfo(selected);
+    showPersonView('confirmView');
+  };
+
+  $('myReqBtn').onclick = function () { openList('mine'); };
+  $('approveBtn').onclick = function () { openList('approve'); };
+  $('listBack').onclick = function () { updateReqInfo(selected); showPersonView('confirmView'); };
+
+  function openList(mode) {
+    if (!selected) return;
+    listMode = mode;
+    $('listTitle').textContent = mode === 'mine' ? '自分の申請' : '承認待ち';
+    $('listNote').textContent = mode === 'mine'
+      ? selected.name + ' さんが出した申請と、いまの状態です。'
+      : selected.name + ' さんが確認する申請です。本番では、承認の前にPINを入れて本人か確かめます（デモでは省略）。';
+    renderList();
+    showPersonView('listView');
+  }
+
+  function renderList() {
+    var box = $('listItems');
+    box.innerHTML = '';
+    var list = listMode === 'mine'
+      ? demoReqs.filter(function (r) { return r.empId === selected.id; })
+      : pendingFor(selected);
+    if (list.length === 0) {
+      var none = document.createElement('div');
+      none.className = 'demoNote';
+      none.textContent = listMode === 'mine' ? 'まだ申請はありません。' : '確認する申請はありません。';
+      box.appendChild(none);
+      return;
+    }
+    list.slice().reverse().forEach(function (r) {
+      var card = document.createElement('div');
+      card.className = 'reqItem';
+      var t = document.createElement('div');
+      t.className = 'ttl';
+      t.textContent = (listMode === 'approve' ? r.name + ' さん ／ ' : '') + r.type + '　' + summaryOf(r);
+      card.appendChild(t);
+      if (r.values.reason) {
+        var rs = document.createElement('div'); rs.className = 'sub'; rs.textContent = '理由・内容: ' + r.values.reason; card.appendChild(rs);
+      }
+      var route = document.createElement('div'); route.className = 'route';
+      renderRoute(route, r.steps, r.cur, r.status);
+      card.appendChild(route);
+      var stt = document.createElement('div'); stt.className = 'sub'; stt.textContent = '状態: ' + stateText(r);
+      card.appendChild(stt);
+
+      if (listMode === 'approve') {
+        var acts = document.createElement('div'); acts.className = 'acts';
+        var ok = document.createElement('button'); ok.className = 'ok'; ok.textContent = '承認';
+        var ng = document.createElement('button'); ng.className = 'ng'; ng.textContent = '差し戻す';
+        acts.appendChild(ok); acts.appendChild(ng);
+        card.appendChild(acts);
+        ok.onclick = function () {
+          r.steps[r.cur].status = 'done';
+          r.cur++;
+          var nx = r.steps[r.cur];
+          showOverlay('承認しました。次は ' + (nx.role === '総務' ? '総務（管理画面）' : nx.name + ' さん（' + nx.role + '）') + ' です', true);
+          setTimeout(hideOverlay, 1800);
+          renderList();
+          updateReqInfo(selected);
+        };
+        ng.onclick = function () {
+          if (card.querySelector('input')) return;
+          var why = document.createElement('input'); why.placeholder = '差し戻す理由（例：日付を確認して）';
+          var go = document.createElement('button'); go.className = 'ng'; go.textContent = 'この理由で差し戻す';
+          go.style.cssText = 'padding:12px;border:none;border-radius:10px;font-size:16px;font-weight:700';
+          card.appendChild(why); card.appendChild(go);
+          why.focus();
+          go.onclick = function () {
+            r.steps[r.cur].status = 'back';
+            r.status = '差し戻し';
+            r.backReason = why.value.trim();
+            showOverlay('差し戻しました。' + r.name + ' さんの「自分の申請」に理由が出ます', true);
+            setTimeout(hideOverlay, 1800);
+            renderList();
+            updateReqInfo(selected);
+          };
+        };
+      }
+      box.appendChild(card);
+    });
+  }
   $('overlay').onclick = hideOverlay;
 
   // ---------- 管理用リンク ----------
@@ -896,7 +1244,7 @@
         $('adminDoneRow').style.display = '';
         var note = document.createElement('div');
         note.style.cssText = 'font-size:13px;opacity:.6;margin-top:4px';
-        note.textContent = 'この画面で開きます。打刻画面に戻るときは、ブラウザの「戻る」で戻ってください。';
+        note.textContent = '管理画面はこの画面で開きます。打刻画面に戻るときは、ブラウザの「戻る」で戻ってください。';
         var box = $('adminLinks');
         box.innerHTML = '';
         // 管理画面: この端末のウェブアプリURLから作る。個人のGoogleアカウントと混ざらないよう会社ドメイン付きにする
@@ -905,9 +1253,21 @@
         var links = [{ label: '管理画面', url: adminUrl + '?page=admin' }].concat(j.links || []);
         links.forEach(function (l) {
           var a = document.createElement('a');
-          // 新しいタブでは開けない環境があったため、このタブで開く（戻るときはブラウザの「戻る」）
           a.href = l.url;
-          a.textContent = l.label + ' を開く';
+          if (l.label === 'スプレッドシート') {
+            // スプレッドシートは別タブで開く。別タブが開けない環境では、このタブで開く
+            a.textContent = l.label + ' を開く（別タブ）';
+            a.onclick = function (e) {
+              e.preventDefault();
+              var w = null;
+              try { w = window.open(l.url, '_blank'); } catch (err) { w = null; }
+              if (w) { try { w.opener = null; } catch (err) { /* 無視 */ } closeAdmin(); }
+              else { location.href = l.url; }
+            };
+          } else {
+            // 管理画面はこのタブで開く（戻るときはブラウザの「戻る」）
+            a.textContent = l.label + ' を開く';
+          }
           box.appendChild(a);
         });
         box.appendChild(note);
