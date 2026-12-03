@@ -894,6 +894,9 @@
         $('adminError').textContent = '';
         $('adminForm').style.display = 'none';
         $('adminDoneRow').style.display = '';
+        var note = document.createElement('div');
+        note.style.cssText = 'font-size:13px;opacity:.6;margin-top:4px';
+        note.textContent = 'この画面で開きます。打刻画面に戻るときは、ブラウザの「戻る」で戻ってください。';
         var box = $('adminLinks');
         box.innerHTML = '';
         // 管理画面: この端末のウェブアプリURLから作る。個人のGoogleアカウントと混ざらないよう会社ドメイン付きにする
@@ -902,13 +905,12 @@
         var links = [{ label: '管理画面', url: adminUrl + '?page=admin' }].concat(j.links || []);
         links.forEach(function (l) {
           var a = document.createElement('a');
+          // 新しいタブでは開けない環境があったため、このタブで開く（戻るときはブラウザの「戻る」）
           a.href = l.url;
-          a.target = '_blank';
-          a.rel = 'noopener';
           a.textContent = l.label + ' を開く';
-          a.onclick = function () { setTimeout(closeAdmin, 500); };
           box.appendChild(a);
         });
+        box.appendChild(note);
       })
       .catch(function () { $('adminError').textContent = '通信エラーです。もう一度お試しください'; });
   };
