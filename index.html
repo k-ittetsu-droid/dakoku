@@ -34,7 +34,7 @@
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     padding: 20px; text-align: center; font-size: 16px; line-height: 1.6; color: #ffb3b3; background: rgba(0,0,0,.7);
   }
-  #camNote.show { display: flex; }
+  #camNote.show { display: flex; white-space: pre-line; cursor: pointer; }
 
   /* --- 左: ヘッダ --- */
   #topBar { display: flex; align-items: center; gap: 12px; padding: 14px 18px 8px; }
@@ -73,7 +73,8 @@
   .deptBtn:active { background: #2c3c50; }
   .deptBtn .sub { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; opacity: .55; }
   .deptBtn.empty { opacity: .35; }
-  #nameGrid.depts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  #nameGrid.depts { grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(64px, 1fr); align-content: stretch; }
+  #nameGrid.depts .deptBtn { padding: 8px 10px; }
   #nameGrid {
     flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
@@ -769,17 +770,48 @@
       video.srcObject = stream;
       cameraOk = true;
       $('camNote').classList.remove('show');
-    }).catch(function () {
-      cameraProblem('カメラを使えません。ブラウザのカメラ許可を確認してください。このままだと写真なしで記録されます。');
+    }).catch(function (err) {
+      var name = err && err.name ? err.name : '';
+      var msg;
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        msg = 'カメラが許可されていません。アドレス欄の左のマークを押し、カメラを「許可」にしてください。';
+      } else if (name === 'NotReadableError' || name === 'AbortError') {
+        msg = 'カメラを別のタブかアプリが使っています。ほかのタブやアプリを閉じてください。';
+      } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        msg = 'カメラが見つかりません。';
+      } else {
+        msg = 'カメラを使えません。';
+      }
+      cameraProblem(msg + '（' + (name || '不明') + '）このままだと写真なしで記録されます。');
     });
   }
 
   function cameraProblem(msg) {
     cameraOk = false;
-    if (DEMO) msg = 'ここにカメラの映像が出ます。（デモではカメラを使わない場合があります）';
-    $('camNote').textContent = msg;
+    $('camNote').textContent = msg + '\n\nここを押すと、もう一度カメラを試します。';
     $('camNote').classList.add('show');
   }
+  // 許可を出し直したあと、映像の枠を押せば再試行できる
+  $('camNote').onclick = function () {
+    if (cameraOk) return;
+    cameraStarted = false;
+    $('camNote').textContent = 'カメラを起動しています…';
+    startCamera();
+  };
+
+  // ---------- 全画面（ブラウザのアドレス欄を隠す） ----------
+  // 全画面はブラウザの決まりで「画面に触れたとき」しか始められないので、触れるたびに確認する
+  function goFullscreen() {
+    var el = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return; // iPadのSafariなどは非対応（ホーム画面に追加して使う）
+    try {
+      var r = req.call(el, { navigationUI: 'hide' });
+      if (r && r.catch) r.catch(function () {});
+    } catch (e) { /* 非対応 */ }
+  }
+  document.addEventListener('pointerdown', goFullscreen, true);
 
   // 映像の中央を正方形に切り出し、160pxに縮小して明るさを測る（画面に見えている範囲と同じ）
   function grabFrame() {
