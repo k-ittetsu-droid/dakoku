@@ -68,7 +68,8 @@
   #navBar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; min-height: 44px; }
   #navBack { display: none; padding: 10px 16px; border: none; border-radius: 10px; background: #2a2d32; font-size: 17px; white-space: nowrap; }
   #navBack.show { display: block; }
-  #hint { font-size: 22px; opacity: .9; }
+  #hint { display: none; } /* 「課を選んでください」等の説明は出さない */
+  #navBar:not(:has(#navBack.show)) { display: none; }
   .deptBtn { padding: 30px 10px; border: none; border-radius: 16px; background: #1f2a38; font-size: 28px; font-weight: 700; text-align: center; }
   .deptBtn:active { background: #2c3c50; }
   .deptBtn .sub { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; opacity: .55; }
@@ -118,12 +119,13 @@
   #otNote { font-size: 12px; opacity: .5; }
   #confirmView > #typeBtns { flex: 1 1 0; min-height: 64px; display: flex; gap: 14px; }
   .typeBtn {
-    flex: 1; border-radius: 20px; border: 3px solid #3b7ddb; background: transparent;
+    flex: 1; border-radius: 20px; border: none; color: #fff;
     font-size: 40px; font-weight: 700;
   }
-  .typeBtn.suggest { background: #3b7ddb; color: #fff; flex: 1.4; }
-  .typeBtn.out.suggest { background: #d9822b; border-color: #d9822b; }
-  .typeBtn.out { border-color: #d9822b; }
+  /* 出勤＝青、退勤＝オレンジ。今押しそうな方を大きくする */
+  .typeBtn.in { background: #2f6fd0; }
+  .typeBtn.out { background: #d9822b; }
+  .typeBtn.suggest { flex: 1.4; }
   .typeBtn:active { filter: brightness(.85); }
   /* --- 申請（仮。今はデモでだけ動く） --- */
   #reqInfo { display: none; gap: 10px; }
