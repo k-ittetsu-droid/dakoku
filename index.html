@@ -92,22 +92,23 @@
   #rosterMsg button { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 10px; background: #3b7ddb; font-size: 16px; }
 
   /* --- 左下: 申請ボタン（中身はこれから） --- */
-  #reqBar { display: flex; gap: 8px; }
-  .reqBtn { flex: 1; padding: 14px 4px; border: none; border-radius: 12px; background: #262a31; font-size: 15px; font-weight: 600; }
+  #reqBar { display: flex; gap: 8px; flex-shrink: 0; }
+  .reqBtn { flex: 1; padding: 12px 4px; line-height: 1.25; border: none; border-radius: 12px; background: #262a31; font-size: 15px; font-weight: 600; }
   .reqBtn:active { background: #343a44; }
 
   /* --- 左: 出勤/退勤の確認 --- */
-  #confirmView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 18px; gap: 14px; }
+  #confirmView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 14px; gap: 10px; overflow-y: auto; }
+  #confirmView > * { flex-shrink: 0; }
   #confirmView.show { display: flex; }
-  #confirmName { font-size: 40px; font-weight: 700; margin-top: 10px; }
+  #confirmName { font-size: clamp(28px, 5vh, 40px); font-weight: 700; margin-top: 2px; }
   #confirmLast { font-size: 16px; opacity: .65; min-height: 22px; }
   /* 残業の表示 */
-  #otPanel { background: #14181d; border-radius: 16px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  #otPanel { background: #14181d; border-radius: 16px; padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; }
   .otRow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .otLabel { font-size: 15px; opacity: .7; }
-  .otVal { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .otVal { font-size: clamp(18px, 3vh, 24px); font-weight: 700; font-variant-numeric: tabular-nums; }
   .otRow.main { align-items: flex-end; }
-  .otRow.main .otVal { font-size: clamp(30px, 5.2vmin, 54px); line-height: 1.1; }
+  .otRow.main .otVal { font-size: clamp(26px, 4.6vh, 50px); line-height: 1.1; }
   #otBar { height: 12px; border-radius: 6px; background: #262c33; overflow: hidden; }
   #otFill { height: 100%; width: 0; background: #3fae6a; border-radius: 6px; transition: width .3s; }
   #otPanel.warn #otFill { background: #e0a030; }
@@ -115,7 +116,7 @@
   #otPanel.over #otFill { background: #d9453b; }
   #otPanel.over #otRemain { color: #ff8a80; }
   #otNote { font-size: 12px; opacity: .5; }
-  #typeBtns { flex: 1; min-height: 0; display: flex; gap: 14px; }
+  #confirmView > #typeBtns { flex: 1 0 110px; display: flex; gap: 14px; }
   .typeBtn {
     flex: 1; border-radius: 20px; border: 3px solid #3b7ddb; background: transparent;
     font-size: 40px; font-weight: 700;
