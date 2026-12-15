@@ -1292,7 +1292,7 @@
         $('adminDoneRow').style.display = '';
         var note = document.createElement('div');
         note.style.cssText = 'font-size:13px;opacity:.6;margin-top:4px';
-        note.textContent = '管理画面はこの画面で開きます。打刻画面に戻るときは、ブラウザの「戻る」で戻ってください。';
+        note.textContent = '別タブで開きます。打刻画面はこのタブに残ります。';
         var box = $('adminLinks');
         box.innerHTML = '';
         // 管理画面: この端末のウェブアプリURLから作る。個人のGoogleアカウントと混ざらないよう会社ドメイン付きにする
@@ -1302,20 +1302,15 @@
         links.forEach(function (l) {
           var a = document.createElement('a');
           a.href = l.url;
-          if (l.label === 'スプレッドシート') {
-            // スプレッドシートは別タブで開く。別タブが開けない環境では、このタブで開く
-            a.textContent = l.label + ' を開く（別タブ）';
-            a.onclick = function (e) {
-              e.preventDefault();
-              var w = null;
-              try { w = window.open(l.url, '_blank'); } catch (err) { w = null; }
-              if (w) { try { w.opener = null; } catch (err) { /* 無視 */ } closeAdmin(); }
-              else { location.href = l.url; }
-            };
-          } else {
-            // 管理画面はこのタブで開く（戻るときはブラウザの「戻る」）
-            a.textContent = l.label + ' を開く';
-          }
+          a.textContent = l.label + ' を開く（別タブ）';
+          // どれも別タブで開く。別タブが開けない環境だけ、このタブで開く
+          a.onclick = function (e) {
+            e.preventDefault();
+            var w = null;
+            try { w = window.open(l.url, '_blank'); } catch (err) { w = null; }
+            if (w) { try { w.opener = null; } catch (err) { /* 無視 */ } closeAdmin(); }
+            else { location.href = l.url; }
+          };
           box.appendChild(a);
         });
         box.appendChild(note);
