@@ -97,7 +97,7 @@
   .reqBtn:active { background: #343a44; }
 
   /* --- 左: 出勤/退勤の確認 --- */
-  #confirmView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 14px; gap: 10px; overflow-y: auto; }
+  #confirmView { flex: 1; min-height: 0; display: none; flex-direction: column; padding: 0 18px 14px; gap: 10px; overflow: hidden; }
   #confirmView > * { flex-shrink: 0; }
   #confirmView.show { display: flex; }
   #confirmName { font-size: clamp(28px, 5vh, 40px); font-weight: 700; margin-top: 2px; }
@@ -116,7 +116,7 @@
   #otPanel.over #otFill { background: #d9453b; }
   #otPanel.over #otRemain { color: #ff8a80; }
   #otNote { font-size: 12px; opacity: .5; }
-  #confirmView > #typeBtns { flex: 1 0 110px; display: flex; gap: 14px; }
+  #confirmView > #typeBtns { flex: 1 1 0; min-height: 64px; display: flex; gap: 14px; }
   .typeBtn {
     flex: 1; border-radius: 20px; border: 3px solid #3b7ddb; background: transparent;
     font-size: 40px; font-weight: 700;
@@ -214,6 +214,19 @@
   .card button.secondary { background: #2a2d32; color: #ddd; }
   .card .error { color: #ff8080; font-size: 14px; margin-top: 10px; min-height: 18px; }
 
+  /* 横向きで画面が低いとき（タブレットでアドレス欄が出ている等）：スクロールせず全部見えるよう詰める */
+  @media (orientation: landscape) and (max-height: 820px) {
+    #clock { font-size: clamp(48px, 9vh, 72px); }
+    #otNote { display: none; }
+    .reqBtn { padding: 9px 4px; }
+    #myReqBtn, #approveBtn { padding: 9px; }
+    .typeBtn { font-size: clamp(28px, 5vh, 40px); }
+  }
+  @media (orientation: landscape) and (max-height: 680px) {
+    #confirmLast { display: none; }
+    #otPanel { gap: 3px; padding: 8px 14px; }
+    #otBar { height: 8px; }
+  }
   @media (orientation: portrait) {
     #main { flex-direction: column; }
     #right { order: -1; flex: 0 0 auto; width: 100%; padding: 10px 16px 6px; }
