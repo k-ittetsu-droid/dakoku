@@ -65,6 +65,11 @@
 
   /* --- 左: 名前一覧 --- */
   #namesView { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 18px 18px; }
+  #todayPanel { display: none; flex: 0 0 auto; max-height: 26%; overflow-y: auto; margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; background: #15191f; flex-direction: column; gap: 8px; }
+  #todayPanel.show { display: flex; }
+  .tdRow { display: flex; gap: 10px; align-items: baseline; }
+  .tdLabel { flex: 0 0 auto; min-width: 4.5em; text-align: center; padding: 3px 8px; border-radius: 8px; background: #e2bd62; color: #15191f; font-size: clamp(14px, 2vmin, 20px); font-weight: 700; }
+  .tdNames { font-size: clamp(17px, 2.6vmin, 26px); line-height: 1.45; }
   #navBar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; min-height: 44px; }
   #navBack { display: none; padding: 10px 16px; border: none; border-radius: 10px; background: #2a2d32; font-size: 17px; white-space: nowrap; }
   #navBack.show { display: block; }
@@ -297,6 +302,7 @@
           <button id="navBack">← 戻る</button>
           <div id="hint">課を選んでください</div>
         </div>
+        <div id="todayPanel"></div>
         <div id="nameGrid" class="depts"></div>
       </div>
 
@@ -484,6 +490,9 @@
     return { from: f(new Date(y, endIdx - 1, 21)), to: f(new Date(y, endIdx, 20)) };
   }
   function demoHandle(payload) {
+    if (payload.action === 'today') {
+      return { ok: true, items: [{ label: '休み', name: '本地' }, { label: '休み', name: '佐藤和' }, { label: '遅刻', name: '小林' }, { label: '早退', name: '松島' }] };
+    }
     if (payload.action === 'roster') {
       return {
         ok: true,
@@ -550,6 +559,7 @@
   // ---------- 名簿と名前ボタン ----------
   function loadRoster() {
     if (!cfg) return Promise.resolve();
+    loadToday();
     return post({ action: 'roster', deviceKey: cfg.deviceKey, deviceName: cfg.deviceName })
       .then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.message) || '名簿を取得できません');
@@ -563,6 +573,34 @@
         // 一覧がすでに出ている場合は、そのまま使い続ける
         if (employees.length === 0) showRosterError(err && err.message ? err.message : '名簿を取得できません');
       });
+  }
+
+  // ---------- ホーム画面: 今日の休み・遅刻・早退（全体カレンダーから） ----------
+  var todayItems = [];
+  function loadToday() {
+    if (!cfg) return;
+    post({ action: 'today', deviceKey: cfg.deviceKey }).then(function (j) {
+      if (!j || !j.ok) return;
+      todayItems = j.items || [];
+      renderToday();
+    }).catch(function () { /* 通信できないときは前の表示のまま */ });
+  }
+  function renderToday() {
+    var box = $('todayPanel');
+    box.innerHTML = '';
+    var order = [], byLabel = {};
+    todayItems.forEach(function (it) {
+      if (!byLabel[it.label]) { byLabel[it.label] = []; order.push(it.label); }
+      byLabel[it.label].push(it.name);
+    });
+    var rank = function (l) { return /休日/.test(l) ? 4 : /休|有給/.test(l) ? 0 : /遅刻/.test(l) ? 1 : /早退/.test(l) ? 2 : 3; };
+    order.sort(function (a, b) { return rank(a) - rank(b); }).forEach(function (l) {
+      var row = document.createElement('div'); row.className = 'tdRow';
+      var a = document.createElement('span'); a.className = 'tdLabel'; a.textContent = l;
+      var b = document.createElement('span'); b.className = 'tdNames'; b.textContent = byLabel[l].join('、');
+      row.appendChild(a); row.appendChild(b); box.appendChild(row);
+    });
+    box.classList.toggle('show', order.length > 0 && !nav.dept);
   }
 
   function showRosterError(message) {
@@ -609,6 +647,7 @@
     if (nav.dept && !dept) nav = { dept: null, group: null }; // 名簿の更新で課が無くなった
 
     $('navBack').classList.toggle('show', !!nav.dept);
+    renderToday();
 
     // 1段目: 課
     if (!nav.dept) {
@@ -980,8 +1019,8 @@
 
   document.querySelectorAll('.reqBtn').forEach(function (b) {
     b.onclick = function () {
-      if (!DEMO && b.dataset.req !== '有給') {
-        // 本番は有給だけ。ほかの申請の流れはデモ（?demo=1）で試せる
+      if (!DEMO && b.dataset.req === '残業') {
+        // 本番は残業以外。ほかの申請の流れはデモ（?demo=1）で試せる
         showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
         setTimeout(hideOverlay, 1400);
         return;
@@ -1190,7 +1229,7 @@
       var who = selected;
       $('reqSubmit').disabled = true;
       $('reqError').textContent = '送信中…';
-      post({ action: 'leaveRequest', deviceKey: cfg.deviceKey, deviceName: cfg.deviceName, employeeId: who.id, values: values })
+      post({ action: 'leaveRequest', type: reqType, deviceKey: cfg.deviceKey, deviceName: cfg.deviceName, employeeId: who.id, values: values })
         .then(function (j) {
           $('reqSubmit').disabled = false;
           if (!j || !j.ok) { $('reqError').textContent = (j && j.message) || '申請できませんでした'; return; }
