@@ -70,6 +70,9 @@
   .tdRow { display: flex; gap: 10px; align-items: baseline; }
   .tdLabel { flex: 0 0 auto; min-width: 4.5em; text-align: center; padding: 3px 8px; border-radius: 8px; background: #e2bd62; color: #15191f; font-size: clamp(14px, 2vmin, 20px); font-weight: 700; }
   .tdNames { font-size: clamp(17px, 2.6vmin, 26px); line-height: 1.45; }
+  .tdNames { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  .tdPerson small { font-size: .78em; opacity: .65; }
+  .tdPerson b { color: #e2bd62; font-weight: 700; }
   #navBar { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; min-height: 44px; }
   #navBack { display: none; padding: 10px 16px; border: none; border-radius: 10px; background: #2a2d32; font-size: 17px; white-space: nowrap; }
   #navBack.show { display: block; }
@@ -81,6 +84,7 @@
   .deptBtn.empty { opacity: .35; }
   #nameGrid.depts { grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(64px, 1fr); align-content: stretch; }
   #nameGrid.depts .deptBtn { padding: 8px 10px; }
+  #nameGrid.depts .deptBtn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #nameGrid {
     flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
@@ -94,6 +98,10 @@
   .nameBtn .sub { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; opacity: .55; min-height: 15px; }
   .nameBtn.in { background: #17301f; }
   .nameBtn.in .sub { color: #7ddc97; opacity: 1; }
+  #nameGrid.names { overflow: hidden; gap: 8px; }
+  #nameGrid.names .nameBtn { padding: 2px 4px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: var(--nameFont, 21px); line-height: 1.15; }
+  #nameGrid.names .nameBtn .sub { margin-top: 2px; min-height: 0; }
+  #nameGrid.names.tight .nameBtn .sub { display: none; }
   #rosterMsg { padding: 24px 4px; font-size: 17px; line-height: 1.7; opacity: .85; }
   #rosterMsg button { margin-top: 12px; padding: 12px 22px; border: none; border-radius: 10px; background: #3b7ddb; font-size: 16px; }
 
@@ -493,7 +501,7 @@
   }
   function demoHandle(payload) {
     if (payload.action === 'today') {
-      return { ok: true, items: [{ label: '休み', name: '本地' }, { label: '休み', name: '佐藤和' }, { label: '遅刻', name: '小林' }, { label: '早退', name: '松島' }] };
+      return { ok: true, items: [{ label: '休み', name: '本地', dept: '鋳造課' }, { label: '休み', name: '佐藤和', dept: '加工課' }, { label: '遅刻', name: '小林', dept: '品証課', time: '10:15' }, { label: '早退', name: '松島', dept: '事務課', time: '15:00' }] };
     }
     if (payload.action === 'roster') {
       return {
@@ -594,13 +602,19 @@
     var order = [], byLabel = {};
     todayItems.forEach(function (it) {
       if (!byLabel[it.label]) { byLabel[it.label] = []; order.push(it.label); }
-      byLabel[it.label].push(it.name);
+      byLabel[it.label].push(it);
     });
     var rank = function (l) { return /休日/.test(l) ? 4 : /休|有給/.test(l) ? 0 : /遅刻/.test(l) ? 1 : /早退/.test(l) ? 2 : 3; };
     order.sort(function (a, b) { return rank(a) - rank(b); }).forEach(function (l) {
       var row = document.createElement('div'); row.className = 'tdRow';
       var a = document.createElement('span'); a.className = 'tdLabel'; a.textContent = l;
-      var b = document.createElement('span'); b.className = 'tdNames'; b.textContent = byLabel[l].join('、');
+      var b = document.createElement('span'); b.className = 'tdNames';
+      byLabel[l].forEach(function (it) {
+        var p = document.createElement('span'); p.className = 'tdPerson'; p.textContent = it.name;
+        if (it.dept) { var dp = document.createElement('small'); dp.textContent = '（' + it.dept + '）'; p.appendChild(dp); }
+        if (it.time) { var tt = document.createElement('b'); tt.textContent = ' ' + it.time + (/遅刻/.test(l) ? ' 出社' : /早退/.test(l) ? ' 退社' : ''); p.appendChild(tt); }
+        b.appendChild(p);
+      });
       row.appendChild(a); row.appendChild(b); box.appendChild(row);
     });
     box.classList.toggle('show', order.length > 0 && !nav.dept);
@@ -646,6 +660,8 @@
   function renderNames() {
     var grid = $('nameGrid');
     grid.innerHTML = '';
+    grid.className = '';
+    grid.style.gridTemplateColumns = grid.style.gridAutoRows = '';
     var dept = currentDept();
     if (nav.dept && !dept) nav = { dept: null, group: null }; // 名簿の更新で課が無くなった
 
@@ -660,7 +676,10 @@
         addMessage(grid, '社員が登録されていません。総務に連絡してください。');
         return;
       }
-      departments.forEach(function (d) {
+      // 並び順: 鋳造・加工 / 品証・事務 / 広報（2列）。一覧にない課は最後
+      var DEPT_ORDER = ['鋳造課', '加工課', '品証課', '事務課', '広報課'];
+      var rankOf = function (d) { var i = DEPT_ORDER.indexOf(d.name); return i < 0 ? DEPT_ORDER.length : i; };
+      departments.slice().sort(function (a, b) { return rankOf(a) - rankOf(b); }).forEach(function (d) {
         var n = deptEmployees(d.name, null).length;
         if (n === 0 && d.name === '未設定') return;
         var b = document.createElement('button');
@@ -722,8 +741,32 @@
       b.onclick = function () { selectEmployee(emp); };
       grid.appendChild(b);
     });
+    grid.className = 'names';
+    fitNames();
     armNavTimer();
   }
+
+  // 名前は、スクロールせずに全員が入る範囲で一番大きく出す（列の数と文字の大きさを画面から決める）
+  function fitNames() {
+    var grid = $('nameGrid');
+    if (!grid.classList.contains('names')) { grid.style.gridTemplateColumns = grid.style.gridAutoRows = ''; return; }
+    var btns = grid.querySelectorAll('.nameBtn'), n = btns.length, W = grid.clientWidth, H = grid.clientHeight, gap = 8;
+    if (!n || !W || !H) return;
+    var chars = 3;
+    for (var i = 0; i < n; i++) chars = Math.max(chars, btns[i].firstChild.textContent.length);
+    var best = null;
+    for (var c = 1; c <= n; c++) {
+      var rows = Math.ceil(n / c);
+      var w = (W - gap * (c - 1)) / c, h = Math.floor((H - gap * (rows - 1)) / rows);
+      var f = Math.min((w - 12) / chars, h * 0.42, 44);
+      if (!best || f > best.f + 0.1) best = { c: c, h: Math.min(h, 150), f: f };
+    }
+    grid.style.gridTemplateColumns = 'repeat(' + best.c + ', minmax(0, 1fr))';
+    grid.style.gridAutoRows = best.h + 'px';
+    grid.style.setProperty('--nameFont', Math.floor(best.f) + 'px');
+    grid.classList.toggle('tight', best.h < 64);
+  }
+  if (window.ResizeObserver) new ResizeObserver(fitNames).observe($('nameGrid'));
 
   function addMessage(grid, text) {
     var empty = document.createElement('div');
