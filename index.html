@@ -128,8 +128,7 @@
   .typeBtn.suggest { flex: 1.4; }
   .typeBtn:active { filter: brightness(.85); }
   /* --- 申請（仮。今はデモでだけ動く） --- */
-  #reqInfo { display: none; gap: 10px; }
-  body.demo #reqInfo { display: flex; }
+  #reqInfo { display: flex; gap: 10px; }
   #myReqBtn, #approveBtn { flex: 1; padding: 12px; border: none; border-radius: 12px; font-size: 15px; background: #1d2530; }
   #approveBtn { display: none; background: #6b5413; color: #ffe9a8; font-weight: 700; }
   #approveBtn.show { display: block; }
@@ -981,8 +980,8 @@
 
   document.querySelectorAll('.reqBtn').forEach(function (b) {
     b.onclick = function () {
-      if (!DEMO) {
-        // 本番ではまだ使えない。流れはデモ（?demo=1）で試せる
+      if (!DEMO && b.dataset.req !== '有給') {
+        // 本番は有給だけ。ほかの申請の流れはデモ（?demo=1）で試せる
         showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
         setTimeout(hideOverlay, 1400);
         return;
@@ -1026,7 +1025,9 @@
   var reqType = null;
   var listMode = null;
 
-  function roleOf(emp) { return DEMO ? (DEMO_ROLES[emp.name] || '') : ''; }
+  function roleOf(emp) { return DEMO ? (DEMO_ROLES[emp.name] || '') : (emp.role || ''); }
+  var prodReqs = [];      // 本番: いま選んでいる人の申請（サーバーから取る）
+  var prodReqsFor = null;
   function todayStr() {
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
@@ -1035,6 +1036,15 @@
 
   // 承認の順番: 班長 → 課長（課長がいなければ専務）→ 総務。班長・課長本人の申請は、その段を飛ばす
   function routeFor(emp) {
+    if (!DEMO) {
+      // 本番（試運転）: 同じ課の課長（いなければ専務）が承認 → 全体カレンダーに登録。最終的な承認者はサーバーが決める
+      var ch = employees.filter(function (e) { return e.dept === emp.dept && roleOf(e) === '課長' && e.id !== emp.id; })[0]
+        || employees.filter(function (e) { return roleOf(e) === '専務' && e.id !== emp.id; })[0];
+      return [
+        { role: ch ? roleOf(ch) : '課長', id: ch ? ch.id : '', name: ch ? ch.name : '', status: 'wait' },
+        { role: '全体カレンダーに登録', id: '', name: '', status: 'wait' }
+      ];
+    }
     var role = roleOf(emp), steps = [];
     if (!role && emp.group) {
       var leader = employees.filter(function (e) { return e.dept === emp.dept && e.group === emp.group && roleOf(e) === '班長' && e.id !== emp.id; })[0];
@@ -1075,7 +1085,7 @@
       var c = document.createElement('span');
       var cls = st.status === 'done' ? 'done' : st.status === 'back' ? 'back' : (i === cur && status === '確認待ち' ? 'now' : '');
       c.className = 'step ' + cls;
-      c.textContent = (st.status === 'done' ? '✓ ' : '') + st.role + (st.role === '総務' ? '' : ' ' + st.name);
+      c.textContent = (st.status === 'done' ? '✓ ' : '') + st.role + (st.role === '総務' || !st.name ? '' : ' ' + st.name);
       box.appendChild(c);
     });
   }
@@ -1098,7 +1108,23 @@
   }
 
   function updateReqInfo(emp) {
-    if (!DEMO) return;
+    if (!DEMO) {
+      // 承認はメールで行うので、本番のタブレットには「承認待ち」を出さない
+      $('approveBtn').classList.remove('show');
+      if (prodReqsFor !== emp.id) { prodReqs = []; $('myReqBtn').textContent = '自分の申請'; }
+      prodReqsFor = emp.id;
+      post({ action: 'myRequests', deviceKey: cfg.deviceKey, employeeId: emp.id }).then(function (j) {
+        if (!j || !j.ok || !selected || selected.id !== emp.id) return;
+        prodReqs = j.requests || [];
+        var waiting = prodReqs.filter(function (r) { return r.status === '確認待ち'; }).length;
+        var back = prodReqs.filter(function (r) { return r.status === '差し戻し'; }).length;
+        $('myReqBtn').textContent = prodReqs.length
+          ? '自分の申請 ' + prodReqs.length + '件' + (waiting ? '（確認中 ' + waiting + '）' : '') + (back ? '（差し戻し ' + back + '）' : '')
+          : '自分の申請 なし';
+        if (listMode === 'mine' && $('listView').classList.contains('show')) renderList();
+      }).catch(function () { /* 通信できないときはボタンの表示を変えない */ });
+      return;
+    }
     seedDemoReqs();
     var mine = demoReqs.filter(function (r) { return r.empId === emp.id; });
     var waiting = mine.filter(function (r) { return r.status === '確認待ち'; }).length;
@@ -1160,6 +1186,22 @@
       if (!v && !f.optional) missing.push(f.label);
     });
     if (missing.length) { $('reqError').textContent = missing.join('、') + ' を入れてください'; return; }
+    if (!DEMO) {
+      var who = selected;
+      $('reqSubmit').disabled = true;
+      $('reqError').textContent = '送信中…';
+      post({ action: 'leaveRequest', deviceKey: cfg.deviceKey, deviceName: cfg.deviceName, employeeId: who.id, values: values })
+        .then(function (j) {
+          $('reqSubmit').disabled = false;
+          if (!j || !j.ok) { $('reqError').textContent = (j && j.message) || '申請できませんでした'; return; }
+          $('reqError').textContent = '';
+          showOverlay('申請しました。' + j.approverName + ' さん（' + (j.approverRole || '課長') + '）にメールで届きます', true);
+          setTimeout(hideOverlay, 2600);
+          if (selected && selected.id === who.id) { updateReqInfo(who); showPersonView('confirmView'); }
+        })
+        .catch(function () { $('reqSubmit').disabled = false; $('reqError').textContent = '通信できませんでした。もう一度押してください'; });
+      return;
+    }
     var r = { id: 'R' + (demoReqs.length + 1), empId: selected.id, name: selected.name, type: reqType, values: values, steps: routeFor(selected), cur: 0, status: '確認待ち' };
     demoReqs.push(r);
     var first = r.steps[0];
@@ -1188,7 +1230,7 @@
     var box = $('listItems');
     box.innerHTML = '';
     var list = listMode === 'mine'
-      ? demoReqs.filter(function (r) { return r.empId === selected.id; })
+      ? (DEMO ? demoReqs.filter(function (r) { return r.empId === selected.id; }) : prodReqs)
       : pendingFor(selected);
     if (list.length === 0) {
       var none = document.createElement('div');
