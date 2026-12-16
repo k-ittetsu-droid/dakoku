@@ -148,6 +148,7 @@
     border: 1px solid #333; background: #0f1114; color: #fff; font-family: inherit;
   }
   .rqRow { display: flex; gap: 12px; }
+  .rqField select + input { margin-top: 8px; }
   .rqRow .rqField { flex: 1; }
   #reqRoute, .route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
   .step { padding: 6px 10px; border-radius: 8px; background: #22262b; }
@@ -412,6 +413,7 @@
   var employees = [];
   var departments = [];
   var rosterOt = null;     // 残業の期間と上限（名簿と一緒に届く）
+  var otReqDepts = [];     // 残業申請を使える課（試運転。設定「残業申請を使う課」）
   var nav = { dept: null, group: null };
   var navTimer = null;
   var NAV_IDLE_MS = 30000; // 課・班を開いたまま放置されたら最初に戻す
@@ -566,6 +568,7 @@
         employees = j.employees || [];
         departments = j.departments || [];
         rosterOt = j.overtime || null;
+        otReqDepts = j.overtimeRequestDepts || [];
         if (j.brightnessThreshold) brightnessThreshold = j.brightnessThreshold;
         renderNames();
       })
@@ -1019,8 +1022,8 @@
 
   document.querySelectorAll('.reqBtn').forEach(function (b) {
     b.onclick = function () {
-      if (!DEMO && b.dataset.req === '残業') {
-        // 本番は残業以外。ほかの申請の流れはデモ（?demo=1）で試せる
+      if (!DEMO && b.dataset.req === '残業' && !(selected && otReqDepts.indexOf(selected.dept) !== -1)) {
+        // 残業申請は試運転中の課だけ（設定「残業申請を使う課」）
         showOverlay((selected ? selected.name + ' さんの' : '') + '「' + b.textContent + '」は準備中です', true);
         setTimeout(hideOverlay, 1400);
         return;
@@ -1035,28 +1038,28 @@
       { k: 'from', label: '日付', type: 'date' },
       { k: 'to', label: '最終日（続けて休むときだけ）', type: 'date', optional: true },
       { k: 'kind', label: '区分', type: 'select', options: ['全日', '午前半休', '午後半休'] },
-      { k: 'reason', label: '理由（任意）', type: 'text', optional: true }
+      { k: 'reason', label: '理由（任意）', type: 'reason', optional: true, options: ['私用', '通院', '体調不良', '家族の用事', '学校行事', '役所・手続き', '冠婚葬祭'] }
     ],
     '遅刻': [
       { k: 'from', label: '日付', type: 'date' },
       { k: 'time', label: '出社予定の時刻', type: 'time', def: '10:00' },
-      { k: 'reason', label: '理由', type: 'text' }
+      { k: 'reason', label: '理由', type: 'reason', options: ['通院', '体調不良', '交通の遅れ', '家族の用事', '子どもの送り', '役所・手続き', '私用'] }
     ],
     '早退': [
       { k: 'from', label: '日付', type: 'date' },
       { k: 'time', label: '退社予定の時刻', type: 'time', def: '15:00' },
-      { k: 'reason', label: '理由', type: 'text' }
+      { k: 'reason', label: '理由', type: 'reason', options: ['通院', '体調不良', '家族の用事', '子どものお迎え', '学校行事', '役所・手続き', '私用'] }
     ],
     '休日出勤': [
       { k: 'from', label: '日付', type: 'date' },
       { k: 'start', label: '開始', type: 'time', def: '08:00', row: true },
       { k: 'end', label: '終了', type: 'time', def: '12:00', row: true },
-      { k: 'reason', label: '作業の内容', type: 'text' }
+      { k: 'reason', label: '作業の内容', type: 'reason', options: ['納期対応', '急ぎの注文', 'トラブル対応', '設備の点検・修理', '棚卸し', 'イベント・展示会'] }
     ],
     '残業': [
       { k: 'from', label: '日付', type: 'date' },
       { k: 'time', label: '終わる予定の時刻', type: 'time', def: '19:00' },
-      { k: 'reason', label: '作業の内容', type: 'text' }
+      { k: 'reason', label: '作業の内容', type: 'reason', options: ['納期対応', '急ぎの注文', 'トラブル対応', '設備の点検・修理', '資料作成', '会議・打ち合わせ', '片付け・準備'] }
     ]
   };
   var demoReqs = [];
@@ -1074,7 +1077,16 @@
   function mdStr(ds) { if (!ds) return ''; var a = ds.split('-'); return Number(a[1]) + '/' + Number(a[2]); }
 
   // 承認の順番: 班長 → 課長（課長がいなければ専務）→ 総務。班長・課長本人の申請は、その段を飛ばす
-  function routeFor(emp) {
+  function routeFor(emp, type) {
+    if (!DEMO && type === '残業') {
+      // 残業: 課長が承認。今月の残業が45時間を超える見込みなら、そのあと専務（サーバーが判断）。カレンダーには載せない
+      var ch2 = employees.filter(function (e) { return e.dept === emp.dept && roleOf(e) === '課長' && e.id !== emp.id; })[0]
+        || employees.filter(function (e) { return roleOf(e) === '専務' && e.id !== emp.id; })[0];
+      return [
+        { role: ch2 ? roleOf(ch2) : '課長', id: ch2 ? ch2.id : '', name: ch2 ? ch2.name : '', status: 'wait' },
+        { role: '専務（45時間を超えるときだけ）', id: '', name: '', status: 'wait' }
+      ];
+    }
     if (!DEMO) {
       // 本番（試運転）: 同じ課の課長（いなければ専務）が承認 → 全体カレンダーに登録。最終的な承認者はサーバーが決める
       var ch = employees.filter(function (e) { return e.dept === emp.dept && roleOf(e) === '課長' && e.id !== emp.id; })[0]
@@ -1191,10 +1203,24 @@
       var lb = document.createElement('label');
       lb.textContent = f.label;
       wrap.appendChild(lb);
-      var input;
-      if (f.type === 'select') {
+      var input, detail = null;
+      if (f.type === 'select' || f.type === 'time' || f.type === 'reason') {
         input = document.createElement('select');
-        f.options.forEach(function (o) { var op = document.createElement('option'); op.textContent = o; input.appendChild(op); });
+        var opts = f.options;
+        if (f.type === 'time') {
+          // 時刻は15分単位（iPadの時刻入力は刻みを指定できないので、選ぶ形にする）
+          opts = [];
+          for (var m = 0; m < 1440; m += 15) opts.push(('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2));
+        }
+        if (f.type === 'reason') {
+          var none = document.createElement('option'); none.value = ''; none.textContent = '選んでください'; input.appendChild(none);
+          opts = opts.concat(['その他']);
+          detail = document.createElement('input');
+          detail.type = 'text'; detail.id = 'rq_' + f.k + '_detail'; detail.maxLength = 150;
+          detail.placeholder = 'くわしく書く（その他のときは必ず）';
+        }
+        opts.forEach(function (o) { var op = document.createElement('option'); op.textContent = o; input.appendChild(op); });
+        if (f.def) input.value = f.def;
       } else {
         input = document.createElement('input');
         input.type = f.type;
@@ -1203,6 +1229,7 @@
       }
       input.id = 'rq_' + f.k;
       wrap.appendChild(input);
+      if (detail) wrap.appendChild(detail);
       if (f.row) {
         if (!row) { row = document.createElement('div'); row.className = 'rqRow'; box.appendChild(row); }
         row.appendChild(wrap);
@@ -1211,7 +1238,7 @@
         box.appendChild(wrap);
       }
     });
-    renderRoute($('reqRoute'), routeFor(selected), 0, '確認待ち');
+    renderRoute($('reqRoute'), routeFor(selected, type), 0, '確認待ち');
     showPersonView('reqView');
   }
 
@@ -1221,6 +1248,12 @@
     var values = {}, missing = [];
     REQ_FORMS[reqType].forEach(function (f) {
       var v = ($('rq_' + f.k).value || '').trim();
+      if (f.type === 'reason') {
+        var more = $('rq_' + f.k + '_detail').value.trim();
+        if (v === 'その他') v = more;
+        else if (v && more) v += '（' + more + '）';
+        else if (!v) v = more;
+      }
       values[f.k] = v;
       if (!v && !f.optional) missing.push(f.label);
     });
@@ -1234,7 +1267,8 @@
           $('reqSubmit').disabled = false;
           if (!j || !j.ok) { $('reqError').textContent = (j && j.message) || '申請できませんでした'; return; }
           $('reqError').textContent = '';
-          showOverlay('申請しました。' + j.approverName + ' さん（' + (j.approverRole || '課長') + '）にメールで届きます', true);
+          showOverlay('申請しました。' + j.approverName + ' さん（' + (j.approverRole || '課長') + '）にメールで届きます' +
+            (j.over45 ? '。今月の残業が45時間を超える見込みのため、専務の承認も必要です（今年' + j.overCount + '回目）' : ''), true);
           setTimeout(hideOverlay, 2600);
           if (selected && selected.id === who.id) { updateReqInfo(who); showPersonView('confirmView'); }
         })
