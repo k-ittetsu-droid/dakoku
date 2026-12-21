@@ -126,9 +126,9 @@
   #otBar { height: 12px; border-radius: 6px; background: #262c33; overflow: hidden; }
   #otFill { height: 100%; width: 0; background: #3fae6a; border-radius: 6px; transition: width .3s; }
   #otPanel.warn #otFill { background: #e0a030; }
-  #otPanel.warn #otRemain { color: #ffd27a; }
+  #otPanel.warn #otCur { color: #ffd27a; }
   #otPanel.over #otFill { background: #d9453b; }
-  #otPanel.over #otRemain { color: #ff8a80; }
+  #otPanel.over #otCur { color: #ff8a80; }
   #otNote { font-size: 12px; opacity: .5; }
   #confirmView > #typeBtns { flex: 1 1 0; min-height: 64px; display: flex; gap: 14px; }
   .typeBtn {
@@ -320,13 +320,13 @@
         <div id="confirmLast"></div>
         <div id="otPanel">
           <div class="otRow main">
-            <div class="otLabel" id="otRemainLabel">45時間まで あと</div>
-            <div class="otVal" id="otRemain">集計中…</div>
+            <div class="otLabel" id="otCurLabel">今月の残業</div>
+            <div class="otVal" id="otCur">集計中…</div>
           </div>
           <div id="otBar"><div id="otFill"></div></div>
           <div class="otRow">
-            <div class="otLabel" id="otCurLabel">今月の残業</div>
-            <div class="otVal" id="otCur">-</div>
+            <div class="otLabel" id="otRemainLabel">45時間まで あと</div>
+            <div class="otVal" id="otRemain">-</div>
           </div>
           <div class="otRow">
             <div class="otLabel" id="otPrevLabel">先月の残業</div>
@@ -812,7 +812,7 @@
     if (!rosterOt) {
       $('otPanel').className = '';
       $('otFill').style.width = '0';
-      $('otRemain').textContent = '取得できません';
+      $('otCur').textContent = '取得できません';
       return;
     }
     var limit = rosterOt.limitMinutes, cur = emp.otCur || 0, limitH = Math.round(limit / 60);
@@ -822,12 +822,14 @@
     $('otPrev').textContent = fmtMinutes(emp.otPrev || 0);
     var ratio = limit > 0 ? cur / limit : 0;
     $('otFill').style.width = Math.min(100, Math.round(ratio * 100)) + '%';
+    // 上限まで5時間以内で赤、10時間以内で橙（管理画面・登録画面と同じ）
+    var left = limit - cur;
     if (cur >= limit) {
       $('otPanel').className = 'over';
       $('otRemainLabel').textContent = limitH + '時間を';
       $('otRemain').textContent = fmtMinutes(cur - limit) + ' 超過';
     } else {
-      $('otPanel').className = ratio >= 0.8 ? 'warn' : '';
+      $('otPanel').className = left <= 300 ? 'over' : left < 600 ? 'warn' : '';
       $('otRemainLabel').textContent = limitH + '時間まで あと';
       $('otRemain').textContent = fmtMinutes(limit - cur);
     }
