@@ -54,6 +54,12 @@
     background: rgba(255,255,255,.08); color: rgba(255,255,255,.5); font-size: 17px;
   }
 
+  #reloadBtn {
+    flex: 0 0 auto; min-height: 48px; padding: 0 18px; border-radius: 12px; border: none;
+    background: rgba(255,255,255,.12); color: #f2f2f2; font-size: 17px; white-space: nowrap;
+  }
+  #reloadBtn:disabled { opacity: .5; }
+
   /* 目立たない「管理」リンク（パスワードを入れた人にだけ管理用のリンクを出す） */
   #adminLink { background: none; border: none; color: rgba(255,255,255,.22); font-size: 12px; padding: 6px 10px; }
   #adminLinks { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
@@ -302,6 +308,7 @@
         <div id="clock">--:--</div>
         <div id="date"></div>
         <div id="pending"></div>
+        <button id="reloadBtn">↻ 更新</button>
         <div id="deviceNameLabel"></div>
         <button id="gearBtn" aria-label="設定">⚙</button>
       </div>
@@ -914,6 +921,52 @@
     } catch (e) { /* 非対応 */ }
   }
   document.addEventListener('pointerdown', goFullscreen, true);
+
+  // ---------- 画面を消さない（スリープ防止） ----------
+  // 画面が隠れるとブラウザが自動で解除するので、戻ったとき・触れたときに取り直す
+  var wakeLock = null;
+  var wakeAsking = false;
+  function keepAwake() {
+    if (!navigator.wakeLock || wakeLock || wakeAsking || document.visibilityState !== 'visible') return;
+    wakeAsking = true;
+    navigator.wakeLock.request('screen').then(function (w) {
+      wakeAsking = false;
+      wakeLock = w;
+      w.addEventListener('release', function () { if (wakeLock === w) wakeLock = null; });
+    }).catch(function () { wakeAsking = false; /* 省電力モードなどで拒否。次に触れたとき再試行 */ });
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('pointerdown', keepAwake, true);
+  keepAwake();
+
+  // ---------- 更新ボタン ----------
+  // 通信できないときに読み直すと打刻画面ごと消えてしまうので、最新のページを取れたときだけ読み直す。
+  // 未送信の打刻は端末に保存してあり、読み直したあとに再送される
+  $('reloadBtn').onclick = function () {
+    var btn = $('reloadBtn');
+    if (busy || btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '更新中…';
+    var done = false;
+    function fail() {
+      if (done) return;
+      done = true;
+      btn.disabled = false;
+      btn.textContent = '↻ 更新';
+      showOverlay('通信できないため更新できません。打刻はこのまま使えます', true);
+      setTimeout(function () { if (!busy) hideOverlay(); }, 3000);
+    }
+    var timer = setTimeout(fail, 10000);
+    fetch(location.href, { cache: 'reload' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    }).then(function () {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      location.reload();
+    }).catch(function () { clearTimeout(timer); fail(); });
+  };
 
   // 映像の中央を正方形に切り出し、160pxに縮小して明るさを測る（画面に見えている範囲と同じ）
   function grabFrame() {
