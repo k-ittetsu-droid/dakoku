@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>打刻</title>
+<!-- ホーム画面に追加するとアプリとして開き、読み直してもアドレス欄が出ない -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b0d10">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -922,6 +926,8 @@
   function goFullscreen() {
     var el = document.documentElement;
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    // アプリとして開いたときは最初から全画面なので、何もしない
+    if (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches) return;
     var req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) return; // iPadのSafariなどは非対応（ホーム画面に追加して使う）
     try {
