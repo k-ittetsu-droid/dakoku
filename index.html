@@ -230,6 +230,10 @@
     background: #0b0d10; z-index: 30;
   }
   .formScreen.active { display: flex; }
+  /* 画面の大きさの記録（下が切れる原因の調査用。管理画面の左上から開く） */
+  #sizeBtn { position: absolute; left: 10px; top: 10px; padding: 10px 14px; border: none; border-radius: 10px; background: #22262b; color: #9aa3ad; font-size: 14px; }
+  #sizeLog { display: none; position: absolute; left: 0; right: 0; top: 0; margin: 0; padding: 12px 16px; background: #101418; color: #fff; font: 15px/1.5 monospace; white-space: pre-wrap; z-index: 2; }
+  #sizeLog.show { display: block; }
   .card { width: min(92vw, 420px); background: #16191d; border-radius: 18px; padding: 28px; }
   .card h1 { font-size: 20px; margin: 0 0 18px; }
   .card label { display: block; font-size: 13px; opacity: .7; margin: 14px 0 6px; }
@@ -296,6 +300,8 @@
 
   <!-- 管理用（パスワード） -->
   <div class="formScreen" id="adminScreen">
+    <button id="sizeBtn">画面の大きさ</button>
+    <pre id="sizeLog"></pre>
     <div class="card">
       <h1>管理用</h1>
       <div id="adminForm">
@@ -1052,6 +1058,47 @@
     $('sleepScreen').addEventListener(n, function () { setTimeout(wakeScreen, 400); });
   });
   setInterval(checkSleep, 1000);
+
+  // ---------- 画面の大きさの記録（調査用） ----------
+  // 読み込んだ直後だけ下が切れ、縦横に回すと直るため、どの値が変わるかを残す。端末の外には送らない
+  var sizeLines = [];
+  function cssPx(prop, value) {
+    var e = document.createElement('div');
+    e.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;' + prop + ':' + value;
+    document.body.appendChild(e);
+    var h = Math.round(e.getBoundingClientRect().height);
+    e.remove();
+    return h;
+  }
+  function noteSize(when) {
+    // 管理画面を開いている間はキーボードで高さが変わるので残さない
+    if ($('adminScreen').classList.contains('active')) return;
+    var vv = window.visualViewport;
+    var v = 'inner' + innerWidth + 'x' + innerHeight +
+      ' vv' + (vv ? Math.round(vv.height) + '+' + Math.round(vv.offsetTop) + 'x' + vv.scale.toFixed(2) : '-') +
+      ' outer' + outerHeight + ' scr' + screen.height + '/' + screen.availHeight +
+      ' vh' + cssPx('height', '100vh') + ' dvh' + cssPx('height', '100dvh') + ' svh' + cssPx('height', '100svh') +
+      ' app' + Math.round($('app').getBoundingClientRect().top) + '-' + Math.round($('app').getBoundingClientRect().bottom) +
+      ' safe' + cssPx('height', 'env(safe-area-inset-top,0px)') + '/' + cssPx('height', 'env(safe-area-inset-bottom,0px)') +
+      ' y' + Math.round(window.scrollY) + ' full' + (document.fullscreenElement ? 1 : 0);
+    sizeLines.push(when + ' ' + (performance.now() / 1000).toFixed(1) + '秒 ' + v);
+    if (sizeLines.length > 10) sizeLines.splice(3, 1); // 読み込み直後の3件は残す
+  }
+  noteSize('開始');
+  setTimeout(function () { noteSize('1秒'); }, 1000);
+  setTimeout(function () { noteSize('4秒'); }, 4000);
+  var sizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(function () { noteSize('変化'); }, 500);
+  });
+  $('sizeBtn').onclick = function () {
+    var ua = navigator.userAgent.match(/Android [\d.]+|Chrome\/\d+/g) || [];
+    $('sizeLog').textContent = '（押すと閉じる） ' + (IS_APP ? 'アプリ' : 'ブラウザ') + ' ' + ua.join(' ') +
+      ' 倍率' + devicePixelRatio + '\n\n' + sizeLines.join('\n\n');
+    $('sizeLog').classList.add('show');
+  };
+  $('sizeLog').onclick = function () { $('sizeLog').classList.remove('show'); };
 
   // ---------- 更新ボタン ----------
   // 通信できないときに読み直すと打刻画面ごと消えてしまうので、最新のページを取れたときだけ読み直す。
