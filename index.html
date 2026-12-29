@@ -256,6 +256,12 @@
     #otPanel { gap: 3px; padding: 8px 14px; }
     #otBar { height: 8px; }
   }
+  /* 10インチ前後のタブレット（上下にAndroidの帯が出ると高さが500前後になる） */
+  @media (orientation: landscape) and (max-height: 580px) {
+    #topBar { padding-top: 8px; }
+    #confirmView { gap: 6px; padding-bottom: 8px; overflow-y: auto; }
+    #confirmView #backBtn { padding-top: 8px; padding-bottom: 8px; min-height: 44px; }
+  }
   @media (orientation: portrait) {
     #main { flex-direction: column; }
     #right { order: -1; flex: 0 0 auto; width: 100%; padding: 10px 16px 6px; }
@@ -449,6 +455,10 @@
   var busy = false;
   var cameraOk = false;
   var cameraStarted = false;
+  var camStream = null;
+  var camTry = 0;                // 何回目の起動か（古い起動の結果を無視するため）
+  var camBad = 0;                // 映像が来ていない確認が続いた回数
+  var IS_APP = !!window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches);
   var brightnessThreshold = 40;
   var idleTimer = null;
 
@@ -881,22 +891,39 @@
   function startCamera() {
     if (cameraStarted) return;
     cameraStarted = true;
+    var mine = ++camTry;
+    var answered = false;
+    camBad = 0;
+    stopCamera();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       cameraProblem('この画面ではカメラを使えません。写真なしで記録されます。総務に連絡してください。');
       return;
     }
+    // 許可待ちなどで返事が無いまま、真っ黒な枠だけになるのを防ぐ
+    setTimeout(function () {
+      if (mine === camTry && !answered) {
+        cameraProblem('カメラから返事がありません。許可を聞く画面が出ていれば「許可」を押してください。' + permissionHelp() + '（応答なし）');
+      }
+    }, 10000);
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false
     }).then(function (stream) {
+      answered = true;
+      if (mine !== camTry) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      camStream = stream;
       video.srcObject = stream;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () { /* 映像が来ないときは checkCamera が知らせる */ });
       cameraOk = true;
       $('camNote').classList.remove('show');
     }).catch(function (err) {
+      answered = true;
+      if (mine !== camTry) return;
       var name = err && err.name ? err.name : '';
       var msg;
       if (name === 'NotAllowedError' || name === 'SecurityError') {
-        msg = 'カメラが許可されていません。アドレス欄の左のマークを押し、カメラを「許可」にしてください。';
+        msg = 'カメラが許可されていません。' + permissionHelp();
       } else if (name === 'NotReadableError' || name === 'AbortError') {
         msg = 'カメラを別のタブかアプリが使っています。ほかのタブやアプリを閉じてください。';
       } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
@@ -907,6 +934,45 @@
       cameraProblem(msg + '（' + (name || '不明') + '）このままだと写真なしで記録されます。');
     });
   }
+
+  function permissionHelp() {
+    return IS_APP
+      ? 'タブレットの「設定」→「アプリ」で「Chrome」と「打刻」を開き、「権限」のカメラを許可してください。'
+      : 'アドレス欄の左のマークを押し、カメラを「許可」にしてください。';
+  }
+
+  function stopCamera() {
+    cameraOk = false;
+    if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
+    camStream = null;
+    video.srcObject = null;
+  }
+
+  // つながったのに映像が来ない（別の画面が使っている・途中で止まった）ときに知らせる
+  function checkCamera() {
+    if (!camStream || document.visibilityState !== 'visible') return;
+    var t = camStream.getVideoTracks()[0];
+    var good = t && t.readyState === 'live' && !t.muted && video.videoWidth > 0 && !video.paused;
+    if (good) {
+      camBad = 0;
+      if (!cameraOk) { cameraOk = true; $('camNote').classList.remove('show'); }
+      return;
+    }
+    if (++camBad !== 3) return;
+    cameraProblem('カメラの映像が来ません。ほかの画面で開いている打刻ページやカメラのアプリを閉じてください。（映像なし）このままだと写真なしで記録されます。');
+  }
+  setInterval(checkCamera, 3000);
+
+  // 画面が隠れたらカメラを放し、戻ったら取り直す（隠れたページがカメラを持ち続けないように）
+  var camPaused = false;
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') {
+      if (camStream) { stopCamera(); cameraStarted = false; camPaused = true; }
+    } else if (camPaused) {
+      camPaused = false;
+      startCamera();
+    }
+  });
 
   function cameraProblem(msg) {
     cameraOk = false;
@@ -926,8 +992,9 @@
   function goFullscreen() {
     var el = document.documentElement;
     if (document.fullscreenElement || document.webkitFullscreenElement) return;
-    // アプリとして開いたときは最初から全画面なので、何もしない
-    if (window.matchMedia && matchMedia('(display-mode: fullscreen)').matches) return;
+    // アプリとして開いたときはアドレス欄が無いので、全画面にしない。
+    // 切り欠きのあるタブレットで全画面にすると、画面が下にずれて下端が切れる
+    if (IS_APP) return;
     var req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) return; // iPadのSafariなどは非対応（ホーム画面に追加して使う）
     try {
