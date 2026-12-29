@@ -60,6 +60,10 @@
   }
   #reloadBtn:disabled { opacity: .5; }
 
+  /* 表示時間の外に重ねる黒い画面 */
+  #sleepScreen { display: none; position: fixed; inset: 0; z-index: 50; background: #000; touch-action: none; }
+  #sleepScreen.show { display: block; }
+
   /* 目立たない「管理」リンク（パスワードを入れた人にだけ管理用のリンクを出す） */
   #adminLink { background: none; border: none; color: rgba(255,255,255,.22); font-size: 12px; padding: 6px 10px; }
   #adminLinks { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
@@ -410,6 +414,8 @@
     <div class="time" id="resultTime"></div>
   </div>
 
+  <div id="sleepScreen" aria-label="触ると表示します"></div>
+
 </div>
 
 <script>
@@ -417,6 +423,9 @@
   'use strict';
 
   var LS_KEY = 'dakoku_config_v1';
+  // 画面を表示し続ける時間帯（平日のみ）。それ以外と土日は黒い画面にし、触ると表示する
+  var SHOW_HOURS = [['06:00', '09:00'], ['16:00', '19:00']];
+  var SLEEP_AFTER_MS = 60000;    // 時間帯の外で、最後に触ってから黒に戻るまで
   var IDLE_BACK_MS = 20000;      // 名前を選んだまま放置されたら一覧に戻す
   var ROSTER_REFRESH_MS = 120000; // 一覧は2分ごとに更新する
 
@@ -938,6 +947,38 @@
   document.addEventListener('visibilitychange', keepAwake);
   document.addEventListener('pointerdown', keepAwake, true);
   keepAwake();
+
+  // ---------- 時間帯の外は黒い画面にする ----------
+  // 本当に画面を消すと触ってもつかないので、つけたまま黒を重ねる
+  var lastTouch = Date.now();
+  // デモは見せるための表示なので黒くしない（&sleep=1 を付けると確認できる）
+  var sleepEnabled = !DEMO || /[?&]sleep=1(&|$)/.test(location.search);
+  function inShowHours(d) {
+    if (d.getDay() === 0 || d.getDay() === 6) return false;
+    var t = hhmm(d);
+    return SHOW_HOURS.some(function (r) { return t >= r[0] && t < r[1]; });
+  }
+  function wakeScreen() {
+    lastTouch = Date.now();
+    $('sleepScreen').classList.remove('show');
+  }
+  function checkSleep() {
+    if (!sleepEnabled) return;
+    if (inShowHours(new Date())) { $('sleepScreen').classList.remove('show'); return; }
+    if (busy || selected || $('setupScreen').classList.contains('active')) return;
+    // 端末の時計が直されて過去に戻ったときも黒に戻れるよう、差は絶対値で見る
+    if (Math.abs(Date.now() - lastTouch) >= SLEEP_AFTER_MS) $('sleepScreen').classList.add('show');
+  }
+  ['pointerdown', 'keydown', 'input'].forEach(function (n) {
+    document.addEventListener(n, function () { lastTouch = Date.now(); }, true);
+  });
+  // 最初のタッチは表示するだけ。指を離して click が済んでから黒を外し、下のボタンが押されないようにする
+  $('sleepScreen').addEventListener('click', wakeScreen);
+  // 長押しやなぞりでは click が来ないので、少し待ってから外す
+  ['pointerup', 'pointercancel'].forEach(function (n) {
+    $('sleepScreen').addEventListener(n, function () { setTimeout(wakeScreen, 400); });
+  });
+  setInterval(checkSleep, 1000);
 
   // ---------- 更新ボタン ----------
   // 通信できないときに読み直すと打刻画面ごと消えてしまうので、最新のページを取れたときだけ読み直す。
